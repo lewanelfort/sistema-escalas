@@ -48,7 +48,7 @@ export interface AssignmentOut {
   points: number;
   service: Pick<ServiceOut, 'id' | 'title' | 'service_date'>;
   ministry: { id: number; name: string };
-  volunteer: { id: number; full_name: string };
+  volunteer: Pick<VolunteerOut, 'id' | 'full_name' | 'phone'>;
 }
 
 export interface AssignmentPayload {

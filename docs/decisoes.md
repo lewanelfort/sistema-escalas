@@ -65,6 +65,29 @@ Relacionado: hoje não existe status de confirmação no modelo de
 dados (a escalação tem só pontos de 1 a 3). Um carimbo de
 CONFIRMADO/PENDENTE só entra quando houver dado real por trás.
 
+## WhatsApp: fase 1 é botão, não automação
+
+O telefone do voluntário já existia no cadastro, mas como texto livre.
+Para avisar pelo WhatsApp sem custo e sem risco, a fase 1 é um botão
+**Avisar** na tela da presidência: abre o WhatsApp de quem preside com
+a mensagem pronta (culto, data, horário, função e link da Escala
+Geral), e a pessoa só aperta enviar, do próprio número.
+
+Para o link funcionar, o telefone passou a ser validado no backend
+(fonte da verdade) e guardado normalizado em E.164
+(`+5596999999999`); a tela exibe formatado `(96) 99999-9999` e os
+formulários têm máscara ao digitar. Telefone continua opcional, mas
+se preenchido precisa ser brasileiro válido (DDD existente, celular
+com 9 inicial). Sem telefone válido, o botão vira um discreto
+"sem telefone" — nunca um link quebrado. O número nunca aparece na
+Escala Geral pública.
+
+Fases seguintes, só com demanda: o link pessoal de confirmar/trocar
+dentro da mensagem, e alertas automáticos apenas pelo canal oficial
+do WhatsApp para empresas (número dedicado, modelo aprovado,
+consentimento e custo avaliado). Automação não oficial de WhatsApp
+pessoal fica fora: risco de banimento do número.
+
 ## Hospedagem: Render + Neon gratuitos para o primeiro teste
 
 A primeira usuária real é a diretora de música, como presidente do

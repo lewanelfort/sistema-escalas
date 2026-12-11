@@ -89,7 +89,9 @@ def get_volunteer(
 def create_volunteer(
     payload: VolunteerCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
+    # Presidente também cadastra (tela "Cadastrar novo" da presidência);
+    # o vínculo ao ministério continua restrito ao próprio ministério.
+    _: User = Depends(require_president_or_admin),
 ):
     volunteer = Volunteer(**payload.model_dump())
     db.add(volunteer)

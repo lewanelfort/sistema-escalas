@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CalendarDays, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
+import { formatPhone, maskPhoneInput } from '../phone';
 import {
   Banner,
   ConfirmDialog,
@@ -741,7 +742,7 @@ function VolunteersTab() {
                 return (
                   <tr key={v.id}>
                     <td className="px-4 py-3 font-medium text-ink">{v.full_name}</td>
-                    <td className="px-4 py-3 text-muted">{v.phone || '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted">{formatPhone(v.phone)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         {vMinistries.length > 0 ? (
@@ -847,7 +848,7 @@ function VolunteerForm({
   onSubmit: (p: VolunteerPayload, selectedMinistryIds: number[]) => void;
 }) {
   const [fullName, setFullName] = useState(initial?.full_name ?? '');
-  const [phone, setPhone] = useState(initial?.phone ?? '');
+  const [phone, setPhone] = useState(initial?.phone ? formatPhone(initial.phone) : '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
   const [selectedIds, setSelectedIds] = useState<number[]>(initialMinistryIds);
@@ -889,12 +890,14 @@ function VolunteerForm({
             className={inputClass}
           />
         </Field>
-        <Field label="Telefone">
+        <Field label="Telefone (WhatsApp)">
           <input
             maxLength={30}
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="(00) 00000-0000"
+            onChange={(e) => setPhone(maskPhoneInput(e.target.value))}
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="(96) 99999-9999"
             className={inputClass}
           />
         </Field>

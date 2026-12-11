@@ -117,7 +117,9 @@ guia de deploy); a subida no Render é o próximo passo. O
 - [x] Escala geral dividida: calendário do mês + detalhe por dia
 - [x] Download da escala mensal em PDF, uma folha por ministério
 - [x] Hospedagem preparada: serviço único, CORS restrito, seed limpo e guia Render + Neon (subida pendente)
+- [x] Avisar pelo WhatsApp (fase 1): botão com mensagem pronta na presidência, telefone validado no cadastro
 - [ ] Área do voluntário, se houver demanda (link pessoal, sem conta)
+- [ ] Alertas automáticos de WhatsApp, só se a demanda justificar (canal oficial)
 
 As decisões por trás desses itens estão em
 [docs/decisoes.md](docs/decisoes.md).

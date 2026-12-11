@@ -1,7 +1,9 @@
 from datetime import date, time
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.phone import normalize_br_phone
 
 
 class ORMBase(BaseModel):
@@ -83,7 +85,20 @@ class MinistryOut(ORMBase):
 
 
 # ---------- Volunteers ----------
-class VolunteerCreate(BaseModel):
+class _PhoneValidator:
+    """Telefone opcional, mas válido e normalizado (E.164) se preenchido.
+
+    Só valida na escrita: telefones antigos em formato livre continuam
+    sendo lidos normalmente pelo VolunteerOut.
+    """
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def _validate_phone(cls, value):
+        return normalize_br_phone(value)
+
+
+class VolunteerCreate(_PhoneValidator, BaseModel):
     full_name: str = Field(..., min_length=1, max_length=255)
     phone: Optional[str] = Field(None, max_length=30)
     avatar_url: Optional[str] = None
@@ -91,7 +106,7 @@ class VolunteerCreate(BaseModel):
     is_active: bool = True
 
 
-class VolunteerUpdate(BaseModel):
+class VolunteerUpdate(_PhoneValidator, BaseModel):
     full_name: Optional[str] = Field(None, min_length=1, max_length=255)
     phone: Optional[str] = Field(None, max_length=30)
     avatar_url: Optional[str] = None

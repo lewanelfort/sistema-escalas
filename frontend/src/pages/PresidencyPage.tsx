@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarDays, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, MessageCircle, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { api } from '../api/client';
 import {
   Banner,
@@ -15,6 +15,13 @@ import {
   primaryButton,
 } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  contactWhatsAppMessage,
+  formatPhone,
+  maskPhoneInput,
+  scheduleWhatsAppMessage,
+  whatsappLink,
+} from '../phone';
 import type { MinistryOut } from '../types/admin';
 import type {
   AssignmentOut,
@@ -40,7 +47,7 @@ function sortServices(list: ServiceOut[]): ServiceOut[] {
 
 // ---------- Aba 1: Montar Escala ----------
 
-function ScheduleTab({ ministryId }: { ministryId: number }) {
+function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministryName: string }) {
   const [services, setServices] = useState<ServiceOut[]>([]);
   const [serviceId, setServiceId] = useState<string>('');
   const [members, setMembers] = useState<MinistryVolunteerOut[]>([]);
@@ -171,23 +178,54 @@ function ScheduleTab({ ministryId }: { ministryId: number }) {
               <p className="p-4 text-sm text-muted">Carregando escala...</p>
             ) : (
               <ul className="divide-y divide-line">
-                {assignments.map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div>
-                      <p className="font-medium text-ink">{a.volunteer.full_name}</p>
-                      <p className="text-sm text-muted">
-                        {a.role_name} · {a.points} {a.points === 1 ? 'ponto' : 'pontos'}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setToRemove(a)}
-                      className="rounded p-1.5 text-danger-ink hover:bg-danger-soft"
-                      aria-label={`Remover ${a.volunteer.full_name}`}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </li>
-                ))}
+                {assignments.map((a) => {
+                  const link = whatsappLink(
+                    a.volunteer.phone,
+                    scheduleWhatsAppMessage({
+                      volunteerName: a.volunteer.full_name,
+                      ministryName,
+                      serviceTitle: service.title,
+                      serviceDate: service.service_date,
+                      startTime: service.start_time,
+                      roleName: a.role_name,
+                      scheduleUrl: `${window.location.origin}/escala-geral`,
+                    }),
+                  );
+                  return (
+                    <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-ink">{a.volunteer.full_name}</p>
+                        <p className="text-sm text-muted">
+                          {a.role_name} · {a.points} {a.points === 1 ? 'ponto' : 'pontos'}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {link ? (
+                          <a
+                            href={link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-success-soft px-3 py-2 text-sm font-bold text-success-ink transition hover:opacity-80"
+                            aria-label={`Avisar ${a.volunteer.full_name} pelo WhatsApp`}
+                          >
+                            <MessageCircle size={16} aria-hidden /> Avisar
+                          </a>
+                        ) : (
+                          <span className="px-2 text-xs text-faint" title="Cadastre um telefone válido para avisar pelo WhatsApp">
+                            sem telefone
+                          </span>
+                        )}
+                        <button
+                          onClick={() => setToRemove(a)}
+                          className="grid min-h-[44px] min-w-[44px] place-items-center rounded-xl text-danger-ink hover:bg-danger-soft"
+                          aria-label={`Remover ${a.volunteer.full_name}`}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
                 {assignments.length === 0 && (
                   <li className="p-6 text-center text-sm text-muted">Ninguém escalado para este culto.</li>
                 )}
@@ -289,7 +327,7 @@ function AssignForm({
 
 // ---------- Aba 2: Equipa do Ministério ----------
 
-function TeamTab({ ministryId }: { ministryId: number }) {
+function TeamTab({ ministryId, ministryName }: { ministryId: number; ministryName: string }) {
   const [members, setMembers] = useState<MinistryVolunteerOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -371,7 +409,7 @@ function TeamTab({ ministryId }: { ministryId: number }) {
               {members.map((m) => (
                 <tr key={m.id}>
                   <td className="px-4 py-3 font-medium text-ink">{m.volunteer.full_name}</td>
-                  <td className="px-4 py-3 text-muted">{m.volunteer.phone || '—'}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted">{formatPhone(m.volunteer.phone)}</td>
                   <td className="px-4 py-3 text-muted">{m.volunteer.notes || '—'}</td>
                   <td className="px-4 py-3">
                     <span
@@ -383,10 +421,29 @@ function TeamTab({ ministryId }: { ministryId: number }) {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex justify-end">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {(() => {
+                        const link = whatsappLink(
+                          m.volunteer.phone,
+                          contactWhatsAppMessage(m.volunteer.full_name, ministryName),
+                        );
+                        return link ? (
+                          <a
+                            href={link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-success-soft px-3 py-2 text-sm font-bold text-success-ink transition hover:opacity-80"
+                            aria-label={`Falar com ${m.volunteer.full_name} pelo WhatsApp`}
+                          >
+                            <MessageCircle size={16} aria-hidden /> WhatsApp
+                          </a>
+                        ) : (
+                          <span className="px-2 text-xs text-faint">sem telefone</span>
+                        );
+                      })()}
                       <button
                         onClick={() => setToUnlink(m)}
-                        className="flex items-center gap-1 rounded-md px-2 py-1 text-sm text-danger-ink hover:bg-danger-soft"
+                        className="flex min-h-[44px] items-center gap-1 rounded-xl px-2 py-1 text-sm text-danger-ink hover:bg-danger-soft"
                       >
                         <Trash2 size={14} /> Desvincular
                       </button>
@@ -484,8 +541,15 @@ function NewVolunteerModal({
         <Field label="Nome completo">
           <input required maxLength={255} value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
         </Field>
-        <Field label="Telefone">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+        <Field label="Telefone (WhatsApp)">
+          <input
+            value={phone}
+            onChange={(e) => setPhone(maskPhoneInput(e.target.value))}
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="(96) 99999-9999"
+            className={inputClass}
+          />
         </Field>
         <Field label="Observações">
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
@@ -665,8 +729,12 @@ export default function PresidencyPage() {
         <>
           <SegmentedTabs tabs={TABS} active={tab} onChange={setTab} ariaLabel="Seções da presidência" />
 
-          {tab === 'schedule' && <ScheduleTab key={`s-${ministryId}`} ministryId={ministryId} />}
-          {tab === 'team' && <TeamTab key={`t-${ministryId}`} ministryId={ministryId} />}
+          {tab === 'schedule' && (
+            <ScheduleTab key={`s-${ministryId}`} ministryId={ministryId} ministryName={ministry?.name ?? 'ministério'} />
+          )}
+          {tab === 'team' && (
+            <TeamTab key={`t-${ministryId}`} ministryId={ministryId} ministryName={ministry?.name ?? 'ministério'} />
+          )}
         </>
       )}
     </div>

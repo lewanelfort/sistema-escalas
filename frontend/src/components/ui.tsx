@@ -15,7 +15,7 @@ export function apiErrorMessage(err: unknown, fallback: string): string {
   if (axios.isAxiosError(err)) {
     const detail = err.response?.data?.detail;
     if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.map((d) => d.msg).join(' · ');
+    if (Array.isArray(detail)) return detail.map((d) => String(d.msg).replace(/^Value error,\s*/, '')).join(' · ');
   }
   return fallback;
 }
