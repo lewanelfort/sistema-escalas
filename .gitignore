@@ -1,0 +1,34 @@
+# Segredos e ambiente local — nunca versionar
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+
+# Dependências e build (frontend)
+node_modules/
+dist/
+.vite/
+
+# Python (backend)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Banco de dados local e dumps
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+
+# Logs e sistema operacional
+*.log
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/

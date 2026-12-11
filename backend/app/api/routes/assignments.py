@@ -1,0 +1,172 @@
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db, require_president_or_admin, role_value
+from app.models import Assignment, Ministry, MinistryVolunteer, ServiceEvent, User, Volunteer
+from app.schemas.schemas import AssignmentCreate, AssignmentOut
+
+router = APIRouter(prefix="/api/assignments", tags=["assignments"])
+
+DAILY_POINTS_LIMIT = 3
+
+
+def _to_out(db: Session, assignment: Assignment) -> AssignmentOut:
+    """Monta a resposta com voluntário, ministério e culto aninhados."""
+    from app.schemas.schemas import MinistryBrief, ServiceEventOut, VolunteerOut
+
+    service = db.query(ServiceEvent).filter(ServiceEvent.id == assignment.service_id).first()
+    ministry = db.query(Ministry).filter(Ministry.id == assignment.ministry_id).first()
+    volunteer = db.query(Volunteer).filter(Volunteer.id == assignment.volunteer_id).first()
+    return AssignmentOut(
+        id=assignment.id,
+        role_name=assignment.role_name,
+        points=assignment.points,
+        created_by=assignment.created_by,
+        service=ServiceEventOut.model_validate(service),
+        ministry=MinistryBrief.model_validate(ministry),
+        volunteer=VolunteerOut.model_validate(volunteer),
+    )
+
+
+@router.get("", response_model=list[AssignmentOut])
+def list_assignments(
+    service_id: int | None = None,
+    ministry_id: int | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_president_or_admin),
+):
+    query = db.query(Assignment)
+    if service_id is not None:
+        query = query.filter(Assignment.service_id == service_id)
+    if ministry_id is not None:
+        query = query.filter(Assignment.ministry_id == ministry_id)
+    return [_to_out(db, a) for a in query.order_by(Assignment.id).all()]
+
+
+@router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED)
+def create_assignment(
+    payload: AssignmentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_president_or_admin),
+):
+    # 1. Silo do presidente
+    if role_value(current_user) == "PRESIDENT" and payload.ministry_id != current_user.ministry_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Presidentes só podem criar escalas no seu próprio ministério.",
+        )
+
+    # 2. Voluntário deve estar vinculado ao ministério
+    link = (
+        db.query(MinistryVolunteer)
+        .filter(
+            MinistryVolunteer.ministry_id == payload.ministry_id,
+            MinistryVolunteer.volunteer_id == payload.volunteer_id,
+        )
+        .first()
+    )
+    if link is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="O voluntário não está vinculado a este ministério.",
+        )
+
+    try:
+        # 3. Bloqueio pessimista na linha do voluntário (serializa requisições concorrentes)
+        volunteer = (
+            db.query(Volunteer)
+            .filter(Volunteer.id == payload.volunteer_id)
+            .with_for_update()
+            .first()
+        )
+        if volunteer is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Voluntário não encontrado.")
+
+        # 4. Culto e pontuação já existente no mesmo dia
+        service = db.query(ServiceEvent).filter(ServiceEvent.id == payload.service_id).first()
+        if service is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Culto não encontrado.")
+
+        duplicate = (
+            db.query(Assignment)
+            .filter(
+                Assignment.service_id == payload.service_id,
+                Assignment.ministry_id == payload.ministry_id,
+                Assignment.volunteer_id == payload.volunteer_id,
+                Assignment.role_name == payload.role_name,
+            )
+            .first()
+        )
+        if duplicate is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Este voluntário já está escalado nesta função para este culto.",
+            )
+
+        current_points = int(
+            db.query(func.coalesce(func.sum(Assignment.points), 0))
+            .join(ServiceEvent, ServiceEvent.id == Assignment.service_id)
+            .filter(
+                Assignment.volunteer_id == payload.volunteer_id,
+                ServiceEvent.service_date == service.service_date,
+            )
+            .scalar()
+            or 0
+        )
+
+        # 5. Limite diário de pontos
+        if current_points + payload.points > DAILY_POINTS_LIMIT:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Limite diário de {DAILY_POINTS_LIMIT} pontos excedido. "
+                    f"O voluntário já possui {current_points} ponto(s) neste dia."
+                ),
+            )
+
+        assignment = Assignment(
+            service_id=payload.service_id,
+            ministry_id=payload.ministry_id,
+            volunteer_id=payload.volunteer_id,
+            role_name=payload.role_name,
+            points=payload.points,
+            created_by=current_user.id,
+        )
+        db.add(assignment)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este voluntário já está escalado nesta função para este culto.",
+        )
+
+    db.refresh(assignment)
+    return _to_out(db, assignment)
+
+
+@router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_assignment(
+    assignment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_president_or_admin),
+):
+    assignment = db.query(Assignment).filter(Assignment.id == assignment_id).first()
+    if assignment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Escala não encontrada.")
+
+    # Silo: presidente só remove escalas do seu ministério
+    if role_value(current_user) == "PRESIDENT" and assignment.ministry_id != current_user.ministry_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Presidentes só podem remover escalas do seu próprio ministério.",
+        )
+
+    db.delete(assignment)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

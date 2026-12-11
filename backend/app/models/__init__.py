@@ -1,0 +1,183 @@
+"""Modelos SQLAlchemy 2.0 do sistema.
+
+Regras v3.0 aplicadas:
+- Datas de culto como Date e horarios como Time, sem conversao para UTC.
+- Assignment NAO possui UNIQUE em (volunteer_id, date). Um voluntario pode servir
+  mais de uma vez no mesmo dia; o limite de 3 pontos por dia e validado na camada
+  de servico (etapa seguinte). A unicidade fica apenas em
+  (service_id, ministry_id, volunteer_id, role_name).
+- Diretorio centralizado: volunteers (global, somente ADMIN) e
+  ministry_volunteers (vinculo N:N com ministerios).
+"""
+
+import enum
+from datetime import date, datetime, time
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+
+
+class UserRole(str, enum.Enum):
+    ADMIN = "ADMIN"
+    PRESIDENT = "PRESIDENT"
+    VOLUNTEER = "VOLUNTEER"
+
+
+class Ministry(Base):
+    __tablename__ = "ministries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    color_hex: Mapped[str] = mapped_column(String(7), nullable=False, default="#6B7280")
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+
+    users: Mapped[list["User"]] = relationship(back_populates="ministry")
+    volunteer_links: Mapped[list["MinistryVolunteer"]] = relationship(
+        back_populates="ministry", cascade="all, delete-orphan"
+    )
+    assignments: Mapped[list["Assignment"]] = relationship(
+        back_populates="ministry", cascade="all, delete-orphan"
+    )
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[UserRole] = mapped_column(
+        Enum(UserRole, name="user_role"), nullable=False, default=UserRole.VOLUNTEER
+    )
+    ministry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ministries.id", ondelete="SET NULL"), nullable=True
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+
+    ministry: Mapped[Ministry | None] = relationship(back_populates="users")
+
+
+class Volunteer(Base):
+    __tablename__ = "volunteers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    ministry_links: Mapped[list["MinistryVolunteer"]] = relationship(
+        back_populates="volunteer", cascade="all, delete-orphan"
+    )
+    assignments: Mapped[list["Assignment"]] = relationship(
+        back_populates="volunteer", cascade="all, delete-orphan"
+    )
+
+
+class MinistryVolunteer(Base):
+    __tablename__ = "ministry_volunteers"
+    __table_args__ = (
+        UniqueConstraint("ministry_id", "volunteer_id", name="uq_ministry_volunteer"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ministry_id: Mapped[int] = mapped_column(
+        ForeignKey("ministries.id", ondelete="CASCADE"), nullable=False
+    )
+    volunteer_id: Mapped[int] = mapped_column(
+        ForeignKey("volunteers.id", ondelete="CASCADE"), nullable=False
+    )
+
+    ministry: Mapped[Ministry] = relationship(back_populates="volunteer_links")
+    volunteer: Mapped[Volunteer] = relationship(back_populates="ministry_links")
+
+
+class ServiceEvent(Base):
+    __tablename__ = "service_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    service_date: Mapped[date] = mapped_column(Date, nullable=False)
+    start_time: Mapped[time] = mapped_column(Time, nullable=False)
+    end_time: Mapped[time | None] = mapped_column(Time, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    assignments: Mapped[list["Assignment"]] = relationship(
+        back_populates="service", cascade="all, delete-orphan"
+    )
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+    __table_args__ = (
+        UniqueConstraint(
+            "service_id",
+            "ministry_id",
+            "volunteer_id",
+            "role_name",
+            name="uq_assignment_slot",
+        ),
+        CheckConstraint("points BETWEEN 1 AND 3", name="ck_assignment_points_range"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    service_id: Mapped[int] = mapped_column(
+        ForeignKey("service_events.id", ondelete="CASCADE"), nullable=False
+    )
+    ministry_id: Mapped[int] = mapped_column(
+        ForeignKey("ministries.id", ondelete="CASCADE"), nullable=False
+    )
+    volunteer_id: Mapped[int] = mapped_column(
+        ForeignKey("volunteers.id", ondelete="CASCADE"), nullable=False
+    )
+    role_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    points: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+
+    service: Mapped[ServiceEvent] = relationship(back_populates="assignments")
+    ministry: Mapped[Ministry] = relationship(back_populates="assignments")
+    volunteer: Mapped[Volunteer] = relationship(back_populates="assignments")
+    creator: Mapped[User] = relationship()
+
+
+__all__ = [
+    "UserRole",
+    "Ministry",
+    "User",
+    "Volunteer",
+    "MinistryVolunteer",
+    "ServiceEvent",
+    "Assignment",
+]
