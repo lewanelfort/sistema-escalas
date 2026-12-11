@@ -38,7 +38,7 @@ type Tab = 'schedule' | 'team';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'schedule', label: 'Montar Escala' },
-  { id: 'team', label: 'Equipa do Ministério' },
+  { id: 'team', label: 'Equipe do Ministério' },
 ];
 
 function sortServices(list: ServiceOut[]): ServiceOut[] {
@@ -77,7 +77,7 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
     api
       .get<MinistryVolunteerOut[]>(`/api/ministries/${ministryId}/volunteers`)
       .then((res) => setMembers(res.data))
-      .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar a equipa.')));
+      .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar a equipe.')));
   }, [ministryId]);
 
   const loadAssignments = useCallback(
@@ -284,7 +284,7 @@ function AssignForm({
       <h2 className="font-semibold text-ink">Adicionar à escala</h2>
       {formError && <Banner kind="error" message={formError} />}
       {members.length === 0 && (
-        <p className="text-sm text-muted">A equipa deste ministério está vazia. Vincule voluntários na aba "Equipa do Ministério".</p>
+        <p className="text-sm text-muted">A equipe deste ministério está vazia. Vincule voluntários na aba "Equipe do Ministério".</p>
       )}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="sm:col-span-1">
@@ -325,7 +325,7 @@ function AssignForm({
   );
 }
 
-// ---------- Aba 2: Equipa do Ministério ----------
+// ---------- Aba 2: Equipe do Ministério ----------
 
 function TeamTab({ ministryId, ministryName }: { ministryId: number; ministryName: string }) {
   const [members, setMembers] = useState<MinistryVolunteerOut[]>([]);
@@ -343,7 +343,7 @@ function TeamTab({ ministryId, ministryName }: { ministryId: number; ministryNam
       const res = await api.get<MinistryVolunteerOut[]>(`/api/ministries/${ministryId}/volunteers`);
       setMembers(res.data);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Não foi possível carregar a equipa.'));
+      setError(apiErrorMessage(err, 'Não foi possível carregar a equipe.'));
     } finally {
       setLoading(false);
     }
@@ -378,7 +378,7 @@ function TeamTab({ ministryId, ministryName }: { ministryId: number; ministryNam
   return (
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted">{members.length} voluntário(s) na equipa.</p>
+        <p className="text-sm text-muted">{members.length} voluntário(s) na equipe.</p>
         <div className="flex gap-2">
           <button onClick={() => setModal('link')} className={primaryButton}>
             <Users size={16} /> Vincular existente
@@ -391,7 +391,7 @@ function TeamTab({ ministryId, ministryName }: { ministryId: number; ministryNam
 
       {success && <Banner kind="success" message={success} />}
       {error && <Banner kind="error" message={error} />}
-      {loading && <p className="text-sm text-muted">Carregando equipa...</p>}
+      {loading && <p className="text-sm text-muted">Carregando equipe...</p>}
 
       {!loading && (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card shadow-sm">
@@ -633,7 +633,7 @@ function LinkVolunteerModal({
           </Field>
         )}
         {!loading && available.length === 0 && (
-          <p className="text-sm text-muted">Todos os voluntários já estão nesta equipa.</p>
+          <p className="text-sm text-muted">Todos os voluntários já estão nesta equipe.</p>
         )}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-muted hover:bg-surface-2">
@@ -691,7 +691,7 @@ export default function PresidencyPage() {
               <span className="text-sm font-medium text-ink">{ministry.name}</span>
             </div>
           )}
-          {user.role === 'ADMIN' && <p className="text-sm text-muted">Gerencie a escala e a equipa de um ministério.</p>}
+          {user.role === 'ADMIN' && <p className="text-sm text-muted">Gerencie a escala e a equipe de um ministério.</p>}
         </div>
 
         {user.role === 'ADMIN' && (

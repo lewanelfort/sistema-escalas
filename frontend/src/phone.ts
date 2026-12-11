@@ -105,7 +105,7 @@ export function scheduleWhatsAppMessage(params: {
   );
 }
 
-/** Mensagem simples de contato para a aba Equipa. */
+/** Mensagem simples de contato para a aba Equipe. */
 export function contactWhatsAppMessage(volunteerName: string, ministryName: string): string {
   return `Oi, ${firstName(volunteerName)}! Aqui é da presidência do ${ministryName}. Podemos conversar sobre a escala?`;
 }
