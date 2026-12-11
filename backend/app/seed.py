@@ -1,5 +1,13 @@
-"""Dados iniciais (idempotentes): ADMIN, ministerios, voluntarios, presidente e cultos."""
+"""Dados iniciais idempotentes.
 
+Por padrão (produção) cria apenas o ADMIN (de ADMIN_EMAIL/ADMIN_PASSWORD)
+e os ministérios base. Voluntários, cultos e presidente de exemplo só
+entram com SEED_DEMO=true explícito (demonstração local).
+Reiniciar nunca duplica registros nem sobrescreve senha já trocada:
+o admin só é criado se ainda não existir um usuário com aquele e-mail.
+"""
+
+import logging
 import os
 from datetime import date, time, timedelta
 
@@ -22,14 +30,20 @@ from app.models import (
 # Credenciais do presidente de exemplo vêm do ambiente (ver .env.example).
 # Sem as variáveis definidas, o seed simplesmente não cria esse usuário.
 PRESIDENT_EMAIL = os.getenv("PRESIDENT_EMAIL", "")
-PRESIDENT_PASSWORD = os.getenv("PRESIDENT_PASSWORD", "")  # Apenas para ambiente academico; altere depois.
+PRESIDENT_PASSWORD = os.getenv("PRESIDENT_PASSWORD", "")
+
+logger = logging.getLogger(__name__)  # Apenas para ambiente academico; altere depois.
 
 
 MINISTRIES = [
-    {"name": "Louvor", "description": "Ministerio de musica e adoracao", "color_hex": "#7C3AED"},
-    {"name": "Midia", "description": "Ministerio de som, imagem e transmissao", "color_hex": "#0EA5E9"},
-    {"name": "Recepcao", "description": "Ministerio de acolhimento dos visitantes", "color_hex": "#10B981"},
+    {"name": "Louvor", "description": "Ministério de música e adoração", "color_hex": "#7C3AED"},
+    {"name": "Mídia", "description": "Ministério de som, imagem e transmissão", "color_hex": "#0EA5E9"},
+    {"name": "Recepção", "description": "Ministério de acolhimento dos visitantes", "color_hex": "#10B981"},
 ]
+
+# Nomes sem acento usados por versões antigas do seed: se já existirem no
+# banco, são reaproveitados (e ganham o acento) em vez de duplicar.
+LEGACY_MINISTRY_NAMES = {"Mídia": "Midia", "Recepção": "Recepcao"}
 
 VOLUNTEERS = [
     {
@@ -61,8 +75,8 @@ VOLUNTEERS = [
 # Indices dos voluntarios (na lista VOLUNTEERS) vinculados a cada ministerio.
 MINISTRY_LINKS = {
     "Louvor": [0, 1],
-    "Midia": [1, 2],
-    "Recepcao": [2, 3],
+    "Mídia": [1, 2],
+    "Recepção": [2, 3],
 }
 
 
@@ -73,24 +87,45 @@ def _next_sunday(reference: date) -> date:
 
 
 def _seed_admin(db: Session) -> None:
-    exists = db.scalar(select(User.id).where(User.email == settings.ADMIN_EMAIL))
-    if exists is None:
-        db.add(
-            User(
-                name="Administrador",
-                email=settings.ADMIN_EMAIL,
-                hashed_password=hash_password(settings.ADMIN_PASSWORD),
-                role=UserRole.ADMIN,
-                ministry_id=None,
-                is_active=True,
-            )
+    email = settings.ADMIN_EMAIL.strip()
+    if email:
+        exists = db.scalar(select(User.id).where(User.email == email))
+        if exists is not None:
+            return  # já existe: não duplica nem mexe na senha atual
+    if not email or len(settings.ADMIN_PASSWORD) < 6:
+        # Sem credenciais não se inventa senha padrão: a subida falha com
+        # mensagem clara para corrigir as variáveis de ambiente.
+        raise RuntimeError(
+            "ADMIN_EMAIL/ADMIN_PASSWORD não definidos (ou senha com menos de "
+            "6 caracteres) e ainda não existe usuário admin no banco. "
+            "Defina as variáveis de ambiente ADMIN_EMAIL e ADMIN_PASSWORD "
+            "e reinicie o serviço."
         )
+    db.add(
+        User(
+            name="Administrador",
+            email=email,
+            hashed_password=hash_password(settings.ADMIN_PASSWORD),
+            role=UserRole.ADMIN,
+            ministry_id=None,
+            is_active=True,
+        )
+    )
+    logger.info("Usuário admin criado a partir das variáveis de ambiente.")
 
 
 def _seed_ministries(db: Session) -> dict[str, Ministry]:
     result: dict[str, Ministry] = {}
     for data in MINISTRIES:
         ministry = db.scalar(select(Ministry).where(Ministry.name == data["name"]))
+        if ministry is None and data["name"] in LEGACY_MINISTRY_NAMES:
+            ministry = db.scalar(
+                select(Ministry).where(
+                    Ministry.name == LEGACY_MINISTRY_NAMES[data["name"]]
+                )
+            )
+            if ministry is not None:
+                ministry.name = data["name"]
         if ministry is None:
             ministry = Ministry(**data, is_active=True)
             db.add(ministry)
@@ -176,14 +211,20 @@ def _seed_services(db: Session) -> None:
             db.add(ServiceEvent(**data))
 
 
-def seed_database(db: Session) -> None:
-    """Executa todo o seed dentro de uma unica transacao."""
+def seed_database(db: Session, demo: bool | None = None) -> None:
+    """Executa o seed numa única transação.
+
+    demo=None usa settings.SEED_DEMO. Sem demo, só admin + ministérios.
+    """
+    if demo is None:
+        demo = settings.SEED_DEMO
     _seed_admin(db)
     ministries = _seed_ministries(db)
-    volunteers = _seed_volunteers(db)
-    _seed_ministry_links(db, ministries, volunteers)
-    _seed_president(db, ministries)
-    _seed_services(db)
+    if demo:
+        volunteers = _seed_volunteers(db)
+        _seed_ministry_links(db, ministries, volunteers)
+        _seed_president(db, ministries)
+        _seed_services(db)
     db.commit()
 
 

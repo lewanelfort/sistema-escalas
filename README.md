@@ -79,23 +79,44 @@ docker compose up --build
 
 O `.env` guarda as credenciais locais (banco, chave JWT e usuário
 admin do seed) e **não** é versionado — o `.env.example` traz só os
-nomes das variáveis com valores fictícios. Na primeira subida, o seed
-cria o usuário admin definido no `.env`, ministérios e voluntários de
-exemplo. O presidente de exemplo só é criado se `PRESIDENT_EMAIL` e
-`PRESIDENT_PASSWORD` forem definidos.
+nomes das variáveis com valores fictícios. Na primeira subida as
+tabelas são criadas sozinhas e o seed cria o usuário admin definido no
+`.env` e os ministérios base (Louvor, Mídia e Recepção). Voluntários e
+cultos de exemplo só entram com `SEED_DEMO=true`, para demonstração
+local; em produção o padrão é `false`, sem dados fictícios. Reiniciar
+não duplica nada nem sobrescreve senha já trocada pela tela
+**Trocar senha**.
+
+## Deploy (produção)
+
+O caminho preparado é **Render (grátis) + Neon (PostgreSQL grátis)**:
+um serviço único, com o `Dockerfile` da raiz buildando o frontend e o
+backend servindo tela e API no mesmo endereço, banco externo via
+`DATABASE_URL`, CORS fechado e seed limpo. O `render.yaml` descreve o
+serviço e cada push na `main` faz deploy automático.
+
+Passo a passo completo, incluindo criar a conta da primeira presidente
+de ministério e fazer backup: [docs/deploy-render-neon.md](docs/deploy-render-neon.md).
+
+Limite conhecido desta fase: as tabelas são criadas na primeira subida
+(`create_all`), o que substitui uma ferramenta formal de migração por
+enquanto — banco novo e reinícios funcionam, mas alterar uma tabela já
+existente ainda exige migração manual.
 
 ## Status
 
-Rodando localmente via Docker, em uso e evolução na igreja. Ainda
-não está hospedado publicamente — o `docker-compose.yml` atual é de
-desenvolvimento (Vite dev server e `uvicorn --reload`).
+Rodando localmente via Docker, em uso e evolução na igreja. O pacote de
+hospedagem está preparado (serviço único, seed limpo, troca de senha,
+guia de deploy); a subida no Render é o próximo passo. O
+`docker-compose.yml` continua sendo o ambiente de desenvolvimento
+(Vite dev server e `uvicorn --reload`).
 
 ## Roadmap
 
 - [x] Identidade visual própria com dois temas (claro/escuro)
 - [x] Escala geral dividida: calendário do mês + detalhe por dia
 - [x] Download da escala mensal em PDF, uma folha por ministério
-- [ ] Hospedagem (build de produção, CORS restrito, HTTPS)
+- [x] Hospedagem preparada: serviço único, CORS restrito, seed limpo e guia Render + Neon (subida pendente)
 - [ ] Área do voluntário, se houver demanda (link pessoal, sem conta)
 
 As decisões por trás desses itens estão em

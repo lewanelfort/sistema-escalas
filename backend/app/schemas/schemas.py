@@ -29,6 +29,11 @@ class UserOut(ORMBase):
     is_active: bool
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=6)
+
+
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"

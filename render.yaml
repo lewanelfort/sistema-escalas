@@ -1,0 +1,26 @@
+# Blueprint do Render: um web service Docker (frontend + API juntos).
+# O banco fica fora, no Neon (DATABASE_URL preenchido na criação).
+# Passo a passo completo em docs/deploy-render-neon.md.
+services:
+  - type: web
+    name: sistema-escalas
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Connection string do Neon (com ?sslmode=require). Preencher no Render.
+      - key: DATABASE_URL
+        sync: false
+      # Chave que assina os tokens de login; o Render gera sozinho.
+      - key: SECRET_KEY
+        generateValue: true
+      # Admin criado na primeira subida.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Produção sem dados fictícios.
+      - key: SEED_DEMO
+        value: "false"

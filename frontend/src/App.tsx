@@ -7,6 +7,7 @@ import LoginPage from './pages/LoginPage';
 import AdminPage from './pages/AdminPage';
 import GeneralSchedulePage from './pages/GeneralSchedulePage';
 import PresidencyPage from './pages/PresidencyPage';
+import ChangePasswordPage from './pages/ChangePasswordPage';
 
 interface PrivateRouteProps {
   children: ReactNode;
@@ -52,6 +53,14 @@ export default function App() {
           element={
             <PrivateRoute roles={['PRESIDENT', 'ADMIN']}>
               <PresidencyPage />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/trocar-senha"
+          element={
+            <PrivateRoute roles={['ADMIN', 'PRESIDENT']}>
+              <ChangePasswordPage />
             </PrivateRoute>
           }
         />

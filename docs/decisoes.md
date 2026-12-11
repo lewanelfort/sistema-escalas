@@ -64,3 +64,33 @@ precisar de histórico e indisponibilidade recorrente.
 Relacionado: hoje não existe status de confirmação no modelo de
 dados (a escalação tem só pontos de 1 a 3). Um carimbo de
 CONFIRMADO/PENDENTE só entra quando houver dado real por trás.
+
+## Hospedagem: Render + Neon gratuitos para o primeiro teste
+
+A primeira usuária real é a diretora de música, como presidente do
+Louvor, acessando do celular. Para esse teste o custo precisa ser zero
+e o atrito mínimo: Render free roda o serviço único (tela + API no
+mesmo endereço, deploy a cada push na `main`) e o Neon free guarda o
+PostgreSQL sem prazo de expiração — o Postgres grátis do Render expira
+em 30 dias, por isso o banco fica fora. O preço do grátis é o serviço
+dormir após 15 minutos e demorar ~1 minuto para acordar no primeiro
+acesso; isso foi aceito para o teste e avisado a quem usa.
+
+Decisões do pacote pré-lançamento:
+
+- Banco nasce sozinho (`create_all` + seed na subida), sem ferramenta
+  formal de migração nesta fase; alterar tabela existente depois exige
+  migração manual ou adotar o Alembic.
+- Seed de produção cria só admin e ministérios base; dados fictícios
+  apenas com `SEED_DEMO=true`. Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD` e sem
+  admin no banco, a subida falha com mensagem clara em vez de criar
+  senha padrão. Reiniciar nunca sobrescreve senha trocada.
+- Quem recebe senha temporária troca a própria senha na tela
+  **Trocar senha** (admin e presidente).
+- CORS fechado por lista configurável; em produção a tela vem da mesma
+  origem e nem depende de CORS.
+
+Se o teste aprovar e o sistema virar oficial, as rotas pagas avaliadas
+foram Railway (facilidade, conta variável) e VPS Hetzner (preço fixo,
+manutenção própria). Como o banco já fica separado no Neon, migrar é
+trocar o `DATABASE_URL`.

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { CalendarDays, FolderOpen, LogOut, Menu, MonitorSmartphone, Moon, Shield, Sun, Users, X } from 'lucide-react';
+import { CalendarDays, FolderOpen, KeyRound, LogOut, Menu, MonitorSmartphone, Moon, Shield, Sun, Users, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme, type ThemePreference } from '../contexts/ThemeContext';
 import type { Role } from '../types';
@@ -114,6 +114,13 @@ export default function Layout({ children }: { children: ReactNode }) {
                     <p className="text-sm font-bold text-header-ink">{user.name}</p>
                     <p className="text-xs text-header-muted">{ROLE_LABELS[user.role]}</p>
                   </div>
+                  <NavLink
+                    to="/trocar-senha"
+                    className="flex min-h-[44px] items-center gap-2 rounded-full border border-header-hover px-3.5 py-2 text-sm font-semibold text-header-ink transition hover:bg-header-hover"
+                  >
+                    <KeyRound size={16} aria-hidden />
+                    Trocar senha
+                  </NavLink>
                   <button
                     onClick={handleLogout}
                     className="flex min-h-[44px] items-center gap-2 rounded-full border border-header-hover px-3.5 py-2 text-sm font-semibold text-header-ink transition hover:bg-header-hover"
@@ -154,6 +161,12 @@ export default function Layout({ children }: { children: ReactNode }) {
                   {item.label}
                 </NavLink>
               ))}
+              {user && (
+                <NavLink to="/trocar-senha" className={linkClass} onClick={() => setMenuOpen(false)}>
+                  <KeyRound size={16} aria-hidden />
+                  Trocar senha
+                </NavLink>
+              )}
             </nav>
             <div className="mt-4 flex items-center justify-between border-t border-header-hover pt-3">
               {user ? (

@@ -37,6 +37,9 @@ services:
     container_name: escalas_frontend
     working_dir: /app
     env_file: .env
+    environment:
+      # Dev local: o navegador chama o backend publicado na porta 8000.
+      VITE_API_URL: http://localhost:8000
     volumes:
       - ./frontend:/app
       - /app/node_modules

@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-export const API_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+// Em produção o backend serve o frontend: mesma origem, base relativa.
+// No dev local, defina VITE_API_URL (ex.: http://localhost:8000).
+export const API_URL: string = import.meta.env.VITE_API_URL || '';
 
 export const TOKEN_KEY = 'access_token';
 
