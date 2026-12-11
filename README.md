@@ -24,7 +24,7 @@ a escala geral fica disponível para consulta.
 
 | Rota | Tela | Quem acessa |
 |---|---|---|
-| `/escala-geral` | Escala geral por culto, com busca, filtro por ministério e imprimir/PDF | Consulta |
+| `/escala-geral` | Calendário do mês + detalhe por dia (ou mês inteiro), busca, filtro por ministério e PDF mensal | Consulta |
 | `/login` | Entrada com e-mail e senha | Todos os usuários |
 | `/admin` | Ministérios, usuários, voluntários e eventos (CRUD completo) | `ADMIN` |
 | `/presidente` | Montar a escala do ministério e gerenciar a equipe | `PRESIDENT` e `ADMIN` |
@@ -45,6 +45,22 @@ Dois temas convivem no sistema, com seletor no topo
 A troca é feita por tokens (variáveis CSS) mapeados no Tailwind, sem
 cores fixas nas telas. A impressão/PDF da escala geral sai sempre no
 tema claro. Sem fonte externa: funciona offline.
+
+## Escala geral: calendário e folha mensal
+
+A escala geral abre no calendário do mês: no celular, pontinhos
+coloridos por ministério (pontinho vazado = culto sem ninguém
+escalado); no computador, cada dia mostra culto, horário e quantos
+estão escalados. Clicar num dia mostra as fichas daquele dia embaixo,
+com alternância para a lista do mês inteiro. Culto ainda sem ninguém
+escalado aparece no calendário e no detalhe, para o buraco ficar
+visível.
+
+O botão **Baixar PDF do mês** gera a folha mensal em paisagem, uma
+página por ministério: cultos nas linhas, funções nas colunas e o
+nome de quem serve em cada célula (traço onde não há ninguém daquele
+ministério). Escolhendo todos os ministérios, quem não tem nenhuma
+escala no mês é pulado.
 
 ## Como rodar (Docker)
 
@@ -77,8 +93,8 @@ desenvolvimento (Vite dev server e `uvicorn --reload`).
 ## Roadmap
 
 - [x] Identidade visual própria com dois temas (claro/escuro)
-- [ ] Escala geral dividida: calendário do mês + detalhe por dia
-- [ ] Download da escala mensal em PDF, uma folha por ministério
+- [x] Escala geral dividida: calendário do mês + detalhe por dia
+- [x] Download da escala mensal em PDF, uma folha por ministério
 - [ ] Hospedagem (build de produção, CORS restrito, HTTPS)
 - [ ] Área do voluntário, se houver demanda (link pessoal, sem conta)
 

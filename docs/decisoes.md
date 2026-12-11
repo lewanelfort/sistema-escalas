@@ -21,6 +21,14 @@ a tela é trabalho de frontend. A única mudança de backend prevista é
 incluir cultos ainda sem ninguém escalado, para os buracos do mês
 ficarem visíveis — hoje a consulta parte das escalações.
 
+Implementado: a resposta da rota ganhou o campo `events` com todos os
+cultos do período (inclusive os vazios), sem quebrar quem só lia
+`items`. No calendário, culto vazio ganha pontinho vazado; no
+detalhe, a ficha diz "ninguém escalado ainda". O detalhe alterna
+entre dia selecionado e mês inteiro, e busca/filtro de ministério
+continuam valendo sobre ele (culto vazio continua visível sob filtro
+de ministério, mas some na busca por nome).
+
 ## Download da escala: folha mensal por ministério
 
 Baixar a escala gera a folha mensal de **um** ministério: uma página
@@ -32,6 +40,13 @@ Escala mensal de todos os ministérios numa folha só fica visualmente
 poluída e ninguém lê. Quem escolher "todos" recebe um PDF com **uma
 página por ministério**. A impressão sai sempre no tema claro,
 independente do tema ativo na tela.
+
+Implementado via impressão do navegador, sem dependência nova: folha
+A4 em paisagem, uma página por ministério, traço nas células sem
+ninguém daquele ministério. Em "todos", ministério sem nenhuma
+escala no mês é pulado; escolhendo um ministério específico sem
+escala, a folha dele sai com o aviso em vez de página em branco. A
+nova área de impressão substitui a impressão antiga da lista.
 
 ## Área do voluntário: só com demanda
 

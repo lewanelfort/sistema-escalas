@@ -169,7 +169,7 @@ class ScheduleItemOut(BaseModel):
     service_title: str
     service_date: date
     start_time: time
-    end_time: time
+    end_time: Optional[time] = None
     ministry_id: int
     ministry_name: str
     ministry_color_hex: Optional[str] = None
@@ -179,5 +179,22 @@ class ScheduleItemOut(BaseModel):
     points: int
 
 
+class ScheduleEventOut(BaseModel):
+    """Culto/evento do período, mesmo sem ninguém escalado.
+
+    É o que permite à Escala Geral mostrar os buracos do mês: antes a
+    consulta partia das escalações e culto vazio simplesmente sumia.
+    """
+
+    service_id: int
+    service_title: str
+    service_date: date
+    start_time: time
+    end_time: Optional[time] = None
+    has_assignments: bool
+
+
 class ScheduleOut(BaseModel):
     items: List[ScheduleItemOut]
+    # Campo aditivo: clientes antigos ignoram e continuam lendo só `items`.
+    events: List[ScheduleEventOut] = []

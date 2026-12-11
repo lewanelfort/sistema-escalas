@@ -181,6 +181,115 @@ body {
     display: none !important;
   }
 
+  /* A folha mensal usa a página inteira, sem o respiro da tela. */
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  /* Folha mensal por ministério (PDF da Escala Geral).
+     Uma página por ministério; tabela longa continua na página
+     seguinte com o cabeçalho repetido. */
+  .folha-mensal {
+    break-after: page;
+    color: #2b2118;
+    font-family: var(--font-body);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .folha-mensal:last-child {
+    break-after: auto;
+  }
+
+  .folha-cabecalho {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-bottom: 2px solid #2b2118;
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .folha-cor {
+    width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 999px;
+    border: 1px solid #a98f5f;
+    flex-shrink: 0;
+  }
+
+  .folha-cabecalho h1 {
+    font-family: 'Courier New', Courier, ui-monospace, monospace;
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.1;
+    margin: 0;
+  }
+
+  .folha-cabecalho p {
+    margin: 0.15rem 0 0;
+    font-size: 0.95rem;
+    color: #5b4a33;
+  }
+
+  .folha-vazia {
+    font-size: 1rem;
+    color: #5b4a33;
+    border: 1px dashed #a98f5f;
+    border-radius: 0.5rem;
+    padding: 1rem;
+    text-align: center;
+  }
+
+  .folha-tabela {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+
+  .folha-tabela th,
+  .folha-tabela td {
+    border: 1px solid #cbb98d;
+    padding: 0.3rem 0.5rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .folha-tabela thead {
+    display: table-header-group;
+  }
+
+  .folha-tabela thead th {
+    background: #f3e8cc;
+    font-family: 'Courier New', Courier, ui-monospace, monospace;
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .folha-tabela tbody th {
+    white-space: nowrap;
+    font-weight: 700;
+    background: #fbf5e4;
+  }
+
+  .folha-tabela tbody tr {
+    break-inside: avoid;
+  }
+
+  .folha-hora {
+    display: block;
+    font-weight: 400;
+    font-size: 0.78rem;
+    color: #5b4a33;
+  }
+
   .print-card {
     break-inside: avoid;
     box-shadow: none !important;

@@ -2,11 +2,12 @@ from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.models import Assignment, Ministry, ServiceEvent, User, Volunteer
-from app.schemas.schemas import ScheduleItemOut, ScheduleOut
+from app.schemas.schemas import ScheduleEventOut, ScheduleItemOut, ScheduleOut
 
 router = APIRouter(prefix="/api/schedule", tags=["schedule"])
 
@@ -57,4 +58,40 @@ def general_schedule(
         )
         for a, s, m, v in rows
     ]
-    return ScheduleOut(items=items)
+
+    # Cultos do período, incluindo os que ainda não têm ninguém escalado,
+    # para os buracos do mês ficarem visíveis no calendário e no detalhe.
+    # Com filtro de ministério, entram os cultos com escala daquele
+    # ministério e também os totalmente vazios (buraco para todo mundo);
+    # culto só com outros ministérios fica fora, como já acontecia.
+    has_any_assignment = exists().where(Assignment.service_id == ServiceEvent.id)
+    events_query = db.query(ServiceEvent, has_any_assignment.label("has_assignments"))
+    if start_date is not None:
+        events_query = events_query.filter(ServiceEvent.service_date >= start_date)
+    if end_date is not None:
+        events_query = events_query.filter(ServiceEvent.service_date <= end_date)
+    if ministry_id is not None:
+        has_ministry_assignment = exists().where(
+            Assignment.service_id == ServiceEvent.id,
+            Assignment.ministry_id == ministry_id,
+        )
+        events_query = events_query.filter(~has_any_assignment | has_ministry_assignment)
+
+    event_rows = events_query.order_by(
+        ServiceEvent.service_date,
+        ServiceEvent.start_time,
+        ServiceEvent.id,
+    ).all()
+
+    events = [
+        ScheduleEventOut(
+            service_id=s.id,
+            service_title=s.title,
+            service_date=s.service_date,
+            start_time=s.start_time,
+            end_time=s.end_time,
+            has_assignments=bool(has_assignments),
+        )
+        for s, has_assignments in event_rows
+    ]
+    return ScheduleOut(items=items, events=events)
