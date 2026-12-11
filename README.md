@@ -32,6 +32,20 @@ a escala geral fica disponível para consulta.
 Voluntário não tem login: é um cadastro (nome, telefone) escalado
 pelos presidentes de ministério. Cada escalação vale de 1 a 3 pontos.
 
+## Identidade visual
+
+Dois temas convivem no sistema, com seletor no topo
+(Automático / Manila / Noturno) e padrão seguindo o aparelho:
+
+- **Manila** (claro): papel de arquivo, fichas, etiqueta amarela de
+  data, carimbos e títulos em máquina de escrever.
+- **Noturno** (escuro): azul-marinho, violeta e ciano, com abas
+  segmentadas, botões grandes e cores vivas por ministério.
+
+A troca é feita por tokens (variáveis CSS) mapeados no Tailwind, sem
+cores fixas nas telas. A impressão/PDF da escala geral sai sempre no
+tema claro. Sem fonte externa: funciona offline.
+
 ## Como rodar (Docker)
 
 Pré-requisito: Docker com Compose.
@@ -62,7 +76,7 @@ desenvolvimento (Vite dev server e `uvicorn --reload`).
 
 ## Roadmap
 
-- [ ] Identidade visual própria com dois temas (claro/escuro)
+- [x] Identidade visual própria com dois temas (claro/escuro)
 - [ ] Escala geral dividida: calendário do mês + detalhe por dia
 - [ ] Download da escala mensal em PDF, uma folha por ministério
 - [ ] Hospedagem (build de produção, CORS restrito, HTTPS)

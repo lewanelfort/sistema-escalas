@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
-import axios from 'axios';
-import { CalendarDays, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import type { FormEvent } from 'react';
+import { CalendarDays, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { api } from '../api/client';
+import {
+  Banner,
+  ConfirmDialog,
+  Field,
+  Modal,
+  SegmentedTabs,
+  apiErrorMessage,
+  formatDateBR,
+  formatTime,
+  inputClass,
+  primaryButton,
+} from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import type { MinistryOut } from '../types/admin';
 import type {
@@ -23,99 +34,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'team', label: 'Equipa do Ministério' },
 ];
 
-// Extrai a mensagem `detail` retornada pela FastAPI (string ou lista de erros de validação).
-function apiErrorMessage(err: unknown, fallback: string): string {
-  if (axios.isAxiosError(err)) {
-    const detail = err.response?.data?.detail;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.map((d) => d.msg).join(' · ');
-  }
-  return fallback;
-}
-
-function formatDateBR(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}/${m}/${y}` : iso;
-}
-
-function formatTime(t: string): string {
-  return t.slice(0, 5);
-}
-
 function sortServices(list: ServiceOut[]): ServiceOut[] {
   return [...list].sort((a, b) => `${a.service_date}${a.start_time}`.localeCompare(`${b.service_date}${b.start_time}`));
-}
-
-// ---------- Componentes compartilhados ----------
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-      <div className="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-          <button onClick={onClose} aria-label="Fechar" className="text-slate-400 hover:text-slate-600">
-            <X size={18} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block space-y-1">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-const inputClass =
-  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200';
-
-const primaryButton =
-  'flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-60';
-
-function Banner({ kind, message }: { kind: 'success' | 'error'; message: string }) {
-  const cls = kind === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700';
-  return (
-    <div role={kind === 'error' ? 'alert' : 'status'} className={`rounded-md px-4 py-3 text-sm ${cls}`}>
-      {message}
-    </div>
-  );
-}
-
-function ConfirmDialog({
-  message,
-  onCancel,
-  onConfirm,
-  busy,
-}: {
-  message: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-  busy: boolean;
-}) {
-  return (
-    <Modal title="Confirmar remoção" onClose={onCancel}>
-      <p className="mb-6 text-sm text-slate-600">{message}</p>
-      <div className="flex justify-end gap-3">
-        <button onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">
-          Cancelar
-        </button>
-        <button
-          onClick={onConfirm}
-          disabled={busy}
-          className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-60"
-        >
-          {busy ? 'Removendo...' : 'Remover'}
-        </button>
-      </div>
-    </Modal>
-  );
 }
 
 // ---------- Aba 1: Montar Escala ----------
@@ -221,7 +141,7 @@ function ScheduleTab({ ministryId }: { ministryId: number }) {
     }
   }
 
-  if (loadingServices) return <p className="text-sm text-slate-500">Carregando cultos...</p>;
+  if (loadingServices) return <p className="text-sm text-muted">Carregando cultos...</p>;
 
   return (
     <section className="space-y-6">
@@ -239,29 +159,29 @@ function ScheduleTab({ ministryId }: { ministryId: number }) {
       {success && <Banner kind="success" message={success} />}
       {error && <Banner kind="error" message={error} />}
 
-      {!service && <p className="text-sm text-slate-500">Selecione um culto para ver e montar a escala.</p>}
+      {!service && <p className="text-sm text-muted">Selecione um culto para ver e montar a escala.</p>}
 
       {service && (
         <>
-          <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 px-4 py-3">
-              <h2 className="font-semibold text-slate-900">Escalados neste culto</h2>
+          <div className="rounded-2xl border border-line bg-surface shadow-card shadow-sm">
+            <div className="border-b border-line px-4 py-3">
+              <h2 className="font-semibold text-ink">Escalados neste culto</h2>
             </div>
             {loadingAssignments ? (
-              <p className="p-4 text-sm text-slate-500">Carregando escala...</p>
+              <p className="p-4 text-sm text-muted">Carregando escala...</p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="divide-y divide-line">
                 {assignments.map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div>
-                      <p className="font-medium text-slate-900">{a.volunteer.full_name}</p>
-                      <p className="text-sm text-slate-500">
+                      <p className="font-medium text-ink">{a.volunteer.full_name}</p>
+                      <p className="text-sm text-muted">
                         {a.role_name} · {a.points} {a.points === 1 ? 'ponto' : 'pontos'}
                       </p>
                     </div>
                     <button
                       onClick={() => setToRemove(a)}
-                      className="rounded p-1.5 text-red-600 hover:bg-red-50"
+                      className="rounded p-1.5 text-danger-ink hover:bg-danger-soft"
                       aria-label={`Remover ${a.volunteer.full_name}`}
                     >
                       <Trash2 size={15} />
@@ -269,7 +189,7 @@ function ScheduleTab({ ministryId }: { ministryId: number }) {
                   </li>
                 ))}
                 {assignments.length === 0 && (
-                  <li className="p-6 text-center text-sm text-slate-500">Ninguém escalado para este culto.</li>
+                  <li className="p-6 text-center text-sm text-muted">Ninguém escalado para este culto.</li>
                 )}
               </ul>
             )}
@@ -281,6 +201,9 @@ function ScheduleTab({ ministryId }: { ministryId: number }) {
 
       {toRemove && (
         <ConfirmDialog
+          title="Confirmar remoção"
+          confirmLabel="Remover"
+          busyLabel="Removendo..."
           message={`Remover ${toRemove.volunteer.full_name} da função "${toRemove.role_name}"?`}
           busy={busy}
           onCancel={() => setToRemove(null)}
@@ -319,11 +242,11 @@ function AssignForm({
   }
 
   return (
-    <form onSubmit={handle} className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">Adicionar à escala</h2>
+    <form onSubmit={handle} className="space-y-4 rounded-2xl border border-line bg-surface shadow-card p-4 shadow-sm">
+      <h2 className="font-semibold text-ink">Adicionar à escala</h2>
       {formError && <Banner kind="error" message={formError} />}
       {members.length === 0 && (
-        <p className="text-sm text-slate-500">A equipa deste ministério está vazia. Vincule voluntários na aba "Equipa do Ministério".</p>
+        <p className="text-sm text-muted">A equipa deste ministério está vazia. Vincule voluntários na aba "Equipa do Ministério".</p>
       )}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="sm:col-span-1">
@@ -417,7 +340,7 @@ function TeamTab({ ministryId }: { ministryId: number }) {
   return (
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-slate-500">{members.length} voluntário(s) na equipa.</p>
+        <p className="text-sm text-muted">{members.length} voluntário(s) na equipa.</p>
         <div className="flex gap-2">
           <button onClick={() => setModal('link')} className={primaryButton}>
             <Users size={16} /> Vincular existente
@@ -430,12 +353,12 @@ function TeamTab({ ministryId }: { ministryId: number }) {
 
       {success && <Banner kind="success" message={success} />}
       {error && <Banner kind="error" message={error} />}
-      {loading && <p className="text-sm text-slate-500">Carregando equipa...</p>}
+      {loading && <p className="text-sm text-muted">Carregando equipa...</p>}
 
       {!loading && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card shadow-sm">
+          <table className="min-w-full divide-y divide-line text-sm">
+            <thead className="bg-surface-2 text-left text-xs uppercase text-muted">
               <tr>
                 <th className="px-4 py-3">Nome</th>
                 <th className="px-4 py-3">Telefone</th>
@@ -444,16 +367,16 @@ function TeamTab({ ministryId }: { ministryId: number }) {
                 <th className="px-4 py-3 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-line">
               {members.map((m) => (
                 <tr key={m.id}>
-                  <td className="px-4 py-3 font-medium text-slate-900">{m.volunteer.full_name}</td>
-                  <td className="px-4 py-3 text-slate-600">{m.volunteer.phone || '—'}</td>
-                  <td className="px-4 py-3 text-slate-600">{m.volunteer.notes || '—'}</td>
+                  <td className="px-4 py-3 font-medium text-ink">{m.volunteer.full_name}</td>
+                  <td className="px-4 py-3 text-muted">{m.volunteer.phone || '—'}</td>
+                  <td className="px-4 py-3 text-muted">{m.volunteer.notes || '—'}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        m.volunteer.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'
+                        m.volunteer.is_active ? 'bg-success-soft text-success-ink' : 'bg-surface-3 text-muted'
                       }`}
                     >
                       {m.volunteer.is_active ? 'Ativo' : 'Inativo'}
@@ -463,7 +386,7 @@ function TeamTab({ ministryId }: { ministryId: number }) {
                     <div className="flex justify-end">
                       <button
                         onClick={() => setToUnlink(m)}
-                        className="flex items-center gap-1 rounded-md px-2 py-1 text-sm text-red-600 hover:bg-red-50"
+                        className="flex items-center gap-1 rounded-md px-2 py-1 text-sm text-danger-ink hover:bg-danger-soft"
                       >
                         <Trash2 size={14} /> Desvincular
                       </button>
@@ -473,7 +396,7 @@ function TeamTab({ ministryId }: { ministryId: number }) {
               ))}
               {members.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={5} className="px-4 py-6 text-center text-muted">
                     Nenhum voluntário vinculado a este ministério.
                   </td>
                 </tr>
@@ -497,6 +420,9 @@ function TeamTab({ ministryId }: { ministryId: number }) {
 
       {toUnlink && (
         <ConfirmDialog
+          title="Confirmar remoção"
+          confirmLabel="Remover"
+          busyLabel="Removendo..."
           message={`Desvincular "${toUnlink.volunteer.full_name}" deste ministério? O cadastro do voluntário será mantido.`}
           busy={busy}
           onCancel={() => setToUnlink(null)}
@@ -564,12 +490,12 @@ function NewVolunteerModal({
         <Field label="Observações">
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
         </Field>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
           Voluntário ativo
         </label>
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">
+          <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-muted hover:bg-surface-2">
             Cancelar
           </button>
           <button type="submit" disabled={busy} className={primaryButton}>
@@ -629,7 +555,7 @@ function LinkVolunteerModal({
       <form onSubmit={handle} className="space-y-4">
         {error && <Banner kind="error" message={error} />}
         {loading ? (
-          <p className="text-sm text-slate-500">Carregando voluntários...</p>
+          <p className="text-sm text-muted">Carregando voluntários...</p>
         ) : (
           <Field label="Voluntário da igreja">
             <select value={volunteerId} onChange={(e) => setVolunteerId(e.target.value)} className={inputClass}>
@@ -643,10 +569,10 @@ function LinkVolunteerModal({
           </Field>
         )}
         {!loading && available.length === 0 && (
-          <p className="text-sm text-slate-500">Todos os voluntários já estão nesta equipa.</p>
+          <p className="text-sm text-muted">Todos os voluntários já estão nesta equipa.</p>
         )}
         <div className="flex justify-end gap-3 pt-2">
-          <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">
+          <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-muted hover:bg-surface-2">
             Cancelar
           </button>
           <button type="submit" disabled={busy || loading || available.length === 0} className={primaryButton}>
@@ -689,18 +615,19 @@ export default function PresidencyPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Presidência</h1>
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-accent-ink">Arquivo de serviço</p>
+          <h1 className="font-display text-3xl font-bold text-ink">Presidência</h1>
           {user.role === 'PRESIDENT' && ministry && (
             <div className="mt-2 flex items-center gap-2">
               <span
-                className="h-4 w-4 rounded-full border border-slate-200"
-                style={{ backgroundColor: ministry.color_hex ?? '#e2e8f0' }}
+                className="h-4 w-4 rounded-full border border-line"
+                style={{ backgroundColor: ministry.color_hex ?? 'var(--accent)' }}
                 aria-hidden
               />
-              <span className="text-sm font-medium text-slate-700">{ministry.name}</span>
+              <span className="text-sm font-medium text-ink">{ministry.name}</span>
             </div>
           )}
-          {user.role === 'ADMIN' && <p className="text-sm text-slate-500">Gerencie a escala e a equipa de um ministério.</p>}
+          {user.role === 'ADMIN' && <p className="text-sm text-muted">Gerencie a escala e a equipa de um ministério.</p>}
         </div>
 
         {user.role === 'ADMIN' && (
@@ -725,32 +652,18 @@ export default function PresidencyPage() {
       </div>
 
       {error && <Banner kind="error" message={error} />}
-      {loadingMinistries && <p className="text-sm text-slate-500">Carregando ministérios...</p>}
+      {loadingMinistries && <p className="text-sm text-muted">Carregando ministérios...</p>}
 
       {!loadingMinistries && ministryId === null && (
-        <div className="rounded-lg border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-          <CalendarDays className="mx-auto mb-2 text-slate-400" size={20} />
+        <div className="rounded-2xl border border-line bg-surface shadow-card p-6 text-center text-sm text-muted">
+          <CalendarDays className="mx-auto mb-2 text-faint" size={20} />
           Nenhum ministério disponível para gerenciar. Verifique o vínculo do seu usuário com um ministério.
         </div>
       )}
 
       {ministryId !== null && (
         <>
-          <nav className="flex gap-1 border-b border-slate-200" role="tablist">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
-                  tab === t.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </nav>
+          <SegmentedTabs tabs={TABS} active={tab} onChange={setTab} ariaLabel="Seções da presidência" />
 
           {tab === 'schedule' && <ScheduleTab key={`s-${ministryId}`} ministryId={ministryId} />}
           {tab === 'team' && <TeamTab key={`t-${ministryId}`} ministryId={ministryId} />}

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { CalendarDays, LogOut, Menu, Shield, Users, X } from 'lucide-react';
+import { CalendarDays, FolderOpen, LogOut, Menu, MonitorSmartphone, Moon, Shield, Sun, Users, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme, type ThemePreference } from '../contexts/ThemeContext';
 import type { Role } from '../types';
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -22,6 +23,43 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/presidente', label: 'Presidência', icon: Users, roles: ['PRESIDENT', 'ADMIN'] },
 ];
 
+const THEME_OPTIONS: { id: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { id: 'auto', label: 'Automático', icon: MonitorSmartphone },
+  { id: 'manila', label: 'Manila', icon: Sun },
+  { id: 'noturno', label: 'Noturno', icon: Moon },
+];
+
+/** Seletor de tema no topo: Automático (aparelho) / Manila / Noturno. */
+function ThemeSelector() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <div
+      role="group"
+      aria-label="Tema da tela"
+      className="flex items-center gap-0.5 rounded-full border border-header-hover bg-header-hover/60 p-0.5"
+    >
+      {THEME_OPTIONS.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          aria-pressed={preference === opt.id}
+          title={`Tema ${opt.label.toLowerCase()}`}
+          onClick={() => setPreference(opt.id)}
+          className={`flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+            preference === opt.id
+              ? 'bg-label text-on-label'
+              : 'text-header-muted hover:text-header-ink'
+          }`}
+        >
+          <opt.icon size={15} aria-hidden />
+          <span className="hidden lg:inline">{opt.label}</span>
+          <span className="sr-only lg:hidden">{opt.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -36,89 +74,108 @@ export default function Layout({ children }: { children: ReactNode }) {
   };
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-      isActive ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+    `flex min-h-[44px] items-center gap-2 rounded-full px-3.5 py-2 text-sm font-bold transition ${
+      isActive ? 'bg-accent text-on-accent' : 'text-header-muted hover:bg-header-hover hover:text-header-ink'
     }`;
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900">
-      <header className="bg-slate-900 print:hidden">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <Link to="/escala-geral" className="text-lg font-semibold text-white">
-            Gestão de Escalas
+    <div className="min-h-screen text-ink">
+      <header className="bg-header text-header-ink shadow-card print:hidden">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <Link to="/escala-geral" className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-label text-on-label">
+              <FolderOpen size={19} aria-hidden />
+            </span>
+            <span className="font-display text-lg font-bold leading-tight">
+              Gestão de Escalas
+              <span className="block font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-header-muted">
+                Voluntários
+              </span>
+            </span>
           </Link>
 
           {/* Navegação desktop */}
-          <nav className="hidden items-center gap-2 md:flex">
+          <nav aria-label="Navegação principal" className="hidden items-center gap-1.5 md:flex">
             {visibleItems.map((item) => (
               <NavLink key={item.to} to={item.to} className={linkClass}>
-                <item.icon size={16} />
+                <item.icon size={16} aria-hidden />
                 {item.label}
               </NavLink>
             ))}
           </nav>
 
-          <div className="hidden items-center gap-4 md:flex">
-            {user ? (
-              <>
-                <div className="text-right">
-                  <p className="text-sm font-medium text-white">{user.name}</p>
-                  <p className="text-xs text-slate-400">{ROLE_LABELS[user.role]}</p>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center gap-2 rounded-md border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
-                >
-                  <LogOut size={16} />
-                  Sair
-                </button>
-              </>
-            ) : (
-              <NavLink to="/login" className="rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500">
-                Entrar
-              </NavLink>
-            )}
-          </div>
+          <div className="flex items-center gap-3">
+            <ThemeSelector />
 
-          {/* Botão mobile */}
-          <button
-            className="rounded-md p-2 text-slate-200 hover:bg-slate-800 md:hidden"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Alternar menu"
-            aria-expanded={menuOpen}
-          >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
-
-        {/* Menu mobile */}
-        {menuOpen && (
-          <div className="border-t border-slate-800 px-4 pb-4 pt-2 md:hidden">
-            <nav className="flex flex-col gap-1">
-              {visibleItems.map((item) => (
-                <NavLink key={item.to} to={item.to} className={linkClass} onClick={() => setMenuOpen(false)}>
-                  <item.icon size={16} />
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-            <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3">
+            <div className="hidden items-center gap-4 md:flex">
               {user ? (
                 <>
-                  <div>
-                    <p className="text-sm font-medium text-white">{user.name}</p>
-                    <p className="text-xs text-slate-400">{ROLE_LABELS[user.role]}</p>
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-header-ink">{user.name}</p>
+                    <p className="text-xs text-header-muted">{ROLE_LABELS[user.role]}</p>
                   </div>
                   <button
                     onClick={handleLogout}
-                    className="flex items-center gap-2 rounded-md border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800"
+                    className="flex min-h-[44px] items-center gap-2 rounded-full border border-header-hover px-3.5 py-2 text-sm font-semibold text-header-ink transition hover:bg-header-hover"
                   >
-                    <LogOut size={16} />
+                    <LogOut size={16} aria-hidden />
                     Sair
                   </button>
                 </>
               ) : (
-                <NavLink to="/login" onClick={() => setMenuOpen(false)} className="text-sm text-indigo-300">
+                <NavLink
+                  to="/login"
+                  className="flex min-h-[44px] items-center rounded-full bg-accent px-4 py-2 text-sm font-bold text-on-accent transition hover:bg-accent-hover"
+                >
+                  Entrar
+                </NavLink>
+              )}
+            </div>
+
+            {/* Botão mobile */}
+            <button
+              className="rounded-full p-2.5 text-header-ink transition hover:bg-header-hover md:hidden"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Alternar menu"
+              aria-expanded={menuOpen}
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Menu mobile */}
+        {menuOpen && (
+          <div className="border-t border-header-hover px-4 pb-4 pt-2 md:hidden">
+            <nav aria-label="Navegação principal" className="flex flex-col gap-1">
+              {visibleItems.map((item) => (
+                <NavLink key={item.to} to={item.to} className={linkClass} onClick={() => setMenuOpen(false)}>
+                  <item.icon size={16} aria-hidden />
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="mt-4 flex items-center justify-between border-t border-header-hover pt-3">
+              {user ? (
+                <>
+                  <div>
+                    <p className="text-sm font-bold text-header-ink">{user.name}</p>
+                    <p className="text-xs text-header-muted">{ROLE_LABELS[user.role]}</p>
+                  </div>
+                  <button
+                    onClick={handleLogout}
+                    className="flex min-h-[44px] items-center gap-2 rounded-full border border-header-hover px-3.5 py-2 text-sm font-semibold text-header-ink transition hover:bg-header-hover"
+                  >
+                    <LogOut size={16} aria-hidden />
+                    Sair
+                  </button>
+                </>
+              ) : (
+                <NavLink
+                  to="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex min-h-[44px] items-center rounded-full bg-accent px-4 py-2 text-sm font-bold text-on-accent"
+                >
                   Entrar
                 </NavLink>
               )}
@@ -127,7 +184,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl px-4 py-6">{children}</main>
     </div>
   );
 }

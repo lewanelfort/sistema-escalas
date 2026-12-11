@@ -12,6 +12,7 @@ export interface User {
 export interface Ministry {
   id: number;
   name: string;
+  color_hex?: string | null;
 }
 
 export interface Volunteer {
@@ -27,6 +28,7 @@ export interface RoleAssignment {
 export interface MinistryGroup {
   ministry_id: number;
   ministry_name: string;
+  ministry_color_hex?: string | null;
   roles: RoleAssignment[];
 }
 

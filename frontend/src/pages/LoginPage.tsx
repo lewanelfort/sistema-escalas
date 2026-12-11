@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
+import { FolderOpen } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { inputClass, primaryButton } from '../components/ui';
 
 interface LocationState {
   from?: string;
@@ -41,14 +43,24 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
-      <div className="w-full max-w-sm rounded-xl bg-white p-8 shadow-md">
-        <h1 className="text-2xl font-semibold text-slate-900">Entrar</h1>
-        <p className="mt-1 text-sm text-slate-500">Acesse o sistema de escalas</p>
+    <div className="flex items-start justify-center px-2 pt-8 sm:pt-14">
+      <div className="ficha relative w-full max-w-sm rounded-3xl p-8">
+        <span className="etiqueta absolute -top-3 left-6">Acesso restrito</span>
+        <span className="carimbo absolute right-5 top-5 text-accent-ink">Escalas</span>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+        <div className="mt-2 flex items-center gap-3">
+          <span className="grid h-11 w-11 place-items-center rounded-xl bg-label text-on-label">
+            <FolderOpen size={22} aria-hidden />
+          </span>
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-slate-700">
+            <h1 className="font-display text-2xl font-bold leading-tight text-ink">Entrar</h1>
+            <p className="text-sm text-muted">Acesse o sistema de escalas</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
+          <div>
+            <label htmlFor="email" className="block text-sm font-semibold text-ink">
               E-mail
             </label>
             <input
@@ -58,12 +70,12 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              className={`${inputClass} mt-1`}
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="password" className="block text-sm font-semibold text-ink">
               Senha
             </label>
             <input
@@ -73,21 +85,17 @@ export default function LoginPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              className={`${inputClass} mt-1`}
             />
           </div>
 
           {error && (
-            <div role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div role="alert" className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger-ink">
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <button type="submit" disabled={submitting} className={`${primaryButton} w-full py-3 text-base`}>
             {submitting ? 'Entrando...' : 'Entrar'}
           </button>
         </form>

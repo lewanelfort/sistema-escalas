@@ -18,7 +18,7 @@ function PrivateRoute({ children, roles }: PrivateRouteProps) {
   const location = useLocation();
 
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Carregando...</div>;
+    return <div className="flex items-center justify-center py-16 text-sm text-muted">Carregando...</div>;
   }
 
   if (!user) {

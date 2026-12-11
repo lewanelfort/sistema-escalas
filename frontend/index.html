@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gestão de Escalas de Voluntários</title>
+    <script>
+      // Aplica o tema antes do React montar, para não piscar o tema errado.
+      // Preferência salva: 'manila' | 'noturno' | 'auto' (padrão: aparelho).
+      (function () {
+        try {
+          var pref = localStorage.getItem('escalas-theme');
+          var theme =
+            pref === 'manila' || pref === 'noturno'
+              ? pref
+              : window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'noturno'
+                : 'manila';
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'manila';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
