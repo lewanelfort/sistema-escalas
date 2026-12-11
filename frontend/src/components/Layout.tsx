@@ -87,9 +87,9 @@ export default function Layout({ children }: { children: ReactNode }) {
               <FolderOpen size={19} aria-hidden />
             </span>
             <span className="font-display text-lg font-bold leading-tight">
-              Gestão de Escalas
-              <span className="block font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-header-muted">
-                Voluntários
+              Escala Viva
+              <span className="block font-sans whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-header-muted">
+                Voluntários da igreja
               </span>
             </span>
           </Link>

@@ -3,7 +3,7 @@
 # Passo a passo completo em docs/deploy-render-neon.md.
 services:
   - type: web
-    name: sistema-escalas
+    name: escala-viva
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile

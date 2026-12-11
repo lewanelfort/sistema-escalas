@@ -1,6 +1,6 @@
-# Sistema de Escalas de Voluntários
+# Escala Viva
 
-Sistema de gestão de escalas de voluntários de uma igreja: ministérios,
+Sistema de escalas de voluntários de uma igreja: ministérios,
 voluntários, cultos/eventos e quem serve em cada um, com pontos por
 escalação e uma escala geral para consulta e impressão.
 

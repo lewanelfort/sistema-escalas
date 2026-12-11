@@ -22,7 +22,7 @@ que vai usar, e mesmo assim só a senha temporária dela.
 1. Entre em <https://neon.tech> e clique em **Sign up**. Entre com a conta
    do GitHub (botão **Continue with GitHub**) para não criar outra senha.
 2. Na tela de criar projeto, preencha:
-   - **Project name:** `sistema-escalas`
+   - **Project name:** `escala-viva`
    - **Postgres version:** deixe a que vier marcada.
    - **Region:** escolha a mais perto do Brasil que aparecer
      (ex.: `AWS US East (N. Virginia)` ou São Paulo, se houver).
@@ -56,7 +56,7 @@ primeira subida do sistema.
 2. No painel, clique em **New +** (canto superior direito) e escolha
    **Blueprint**.
 3. Selecione o repositório **lewanelfort/sistema-escalas**. O Render lê o
-   arquivo `render.yaml` da raiz e já monta o serviço `sistema-escalas`
+   arquivo `render.yaml` da raiz e já monta o serviço `escala-viva`
    no plano grátis, com o Dockerfile certo.
 4. Ele vai pedir os valores das variáveis marcadas para preencher. São
    três:
@@ -76,7 +76,7 @@ primeira subida do sistema.
    andamento fica na página do serviço, em **Logs**.
 6. Quando o status ficar **Live** (verde), o link do sistema aparece no
    topo da página do serviço, no formato
-   `https://sistema-escalas.onrender.com` (pode vir com letras/números a
+   `https://escala-viva.onrender.com` (pode vir com letras/números a
    mais no nome). Abra o link:
    - A primeira abertura pode demorar ~1 minuto (o serviço acordando).
    - Deve abrir a **Escala Geral**, ainda sem cultos.

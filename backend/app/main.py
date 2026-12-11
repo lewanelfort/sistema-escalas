@@ -33,7 +33,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Sistema de Gestão e Escalas de Voluntários",
+    title="Escala Viva — Escalas de Voluntários",
     version="1.0.0",
     lifespan=lifespan,
 )
