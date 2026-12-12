@@ -19,8 +19,10 @@ import { logoIasdManila, logoIasdNoturno } from '../assets/logoIasd';
 /*
  * Fase 1 da issue #7 — PDF mensal personalizável.
  *
- * A folha é desenhada na área imprimível do A4 paisagem (1047px ≈ 277mm
- * a 96dpi) e a pré-visualização só escala esse desenho, então o que a
+ * A folha é desenhada na área imprimível do A4 paisagem com margem de
+ * 6mm (1077x748px ≈ 285x198mm a 96dpi), preenchendo a página inteira:
+ * cabeçalho no topo, tabela esticando no meio e rodapé no pé. A
+ * pré-visualização só escala esse desenho, então o que a
  * pessoa vê no editor é o que sai na impressão (mesmo componente nos
  * dois lugares). Fundo/adesivos são CSS/SVG, sem imagem externa.
  *
@@ -230,8 +232,21 @@ export function PdfSheet({
 }) {
   const color = sheet.ministryColorHex || '#9c2b1e';
   const { stickers } = model;
+  // Fonte da tabela proporcional ao nº de cultos (e de colunas): com
+  // poucos cultos as linhas esticam e a letra cresce, preenchendo a
+  // folha; com muitos, encolhe para continuar cabendo numa página.
+  const rowCount = sheet.rows.length;
+  const colCount = 2 + sheet.roles.length;
+  let fontRem =
+    rowCount <= 3 ? 1.45 : rowCount <= 5 ? 1.3 : rowCount <= 8 ? 1.12 : rowCount <= 11 ? 0.95 : rowCount <= 14 ? 0.82 : rowCount <= 18 ? 0.72 : rowCount <= 24 ? 0.64 : 0.58;
+  if (colCount >= 9) fontRem *= 0.85;
+  else if (colCount >= 7) fontRem *= 0.92;
   return (
-    <section className={`folha-mensal folha-bg-${model.background}`}>
+    <section
+      data-pdf-sheet
+      className={`folha-mensal folha-bg-${model.background}${rowCount > 11 ? ' folha-densa' : ''}`}
+      style={{ '--folha-font': `${fontRem.toFixed(3)}rem` } as React.CSSProperties}
+    >
       {stickers.faixa && (
         <div
           aria-hidden
@@ -352,14 +367,15 @@ export function PdfEmptySheet({
   return <PdfSheet sheet={sheet} monthText={monthText} model={DEFAULT_MODEL} identity={identity} />;
 }
 
-const DESIGN_WIDTH = 1047; // área imprimível do A4 paisagem (277mm) a 96dpi
+const DESIGN_WIDTH = 1077; // área imprimível do A4 paisagem c/ margem de 6mm (285mm) a 96dpi
+const DESIGN_HEIGHT = 748; // 198mm a 96dpi
 
 /** Pré-visualização escalada da folha, com zoom opcional. */
 function ScaledPreview({ children, label }: { children: React.ReactNode; label: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [fitWidth, setFitWidth] = useState(0);
-  const [sheetHeight, setSheetHeight] = useState(718);
+  const [sheetHeight, setSheetHeight] = useState(DESIGN_HEIGHT);
   const [zoom, setZoom] = useState(1);
 
   useLayoutEffect(() => {
@@ -430,6 +446,68 @@ function ScaledPreview({ children, label }: { children: React.ReactNode; label: 
   );
 }
 
+/**
+ * Gera PNG recortado certinho da folha (para mandar no WhatsApp):
+ * clona o nó da pré-visualização, embute o CSS da página num SVG
+ * foreignObject e rasteriza em canvas 2x. Sem dependência nova;
+ * a logo já é data URL, então o canvas não fica "sujo".
+ */
+async function downloadSheetPng(sheetEl: HTMLElement, filename: string): Promise<void> {
+  let css = '';
+  for (const sheet of Array.from(document.styleSheets)) {
+  try {
+    for (const rule of Array.from(sheet.cssRules)) css += `${rule.cssText}\n`;
+  } catch {
+    // folha de estilo de outra origem: ignora
+  }
+  }
+  const clone = sheetEl.cloneNode(true) as HTMLElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  clone.style.width = `${DESIGN_WIDTH}px`;
+  clone.style.height = `${DESIGN_HEIGHT}px`;
+  clone.style.margin = '0';
+  clone.style.transform = 'none';
+  const styleEl = document.createElement('style');
+  styleEl.textContent = css;
+  clone.insertBefore(styleEl, clone.firstChild);
+  const svg =
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${DESIGN_WIDTH}" height="${DESIGN_HEIGHT}">` +
+  `<foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(clone)}</foreignObject></svg>`;
+  // Data URL (não blob): SVG foreignObject via blob "suja" o canvas
+  // no Chrome e bloqueia a exportação do PNG.
+  const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('png'));
+    img.src = svgUrl;
+  });
+  const scale = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = DESIGN_WIDTH * scale;
+  canvas.height = DESIGN_HEIGHT * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('png');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('png');
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function slugify(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export interface PdfEditorProps {
   sheets: MinistrySheet[];
   monthText: string;
@@ -457,6 +535,9 @@ export function PdfEditor({
   const [activeId, setActiveId] = useState<number | null>(sheets[0]?.ministryId ?? null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [pngBusy, setPngBusy] = useState(false);
+  const [pngError, setPngError] = useState<string | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -500,8 +581,26 @@ export function PdfEditor({
     }
   }
 
+  async function handlePng() {
+    const sheetEl = editorRef.current?.querySelector<HTMLElement>('[data-pdf-sheet]');
+    if (!sheetEl || !activeSheet) return;
+    setPngError(null);
+    setPngBusy(true);
+    try {
+      await downloadSheetPng(
+        sheetEl,
+        `escala-${slugify(activeSheet.ministryName)}-${slugify(monthText)}.png`,
+      );
+    } catch {
+      setPngError('Não foi possível gerar a imagem neste aparelho. Use "Baixar / imprimir" e salve como PDF.');
+    } finally {
+      setPngBusy(false);
+    }
+  }
+
   return (
     <div
+      ref={editorRef}
       className="fixed inset-0 z-50 flex items-stretch justify-center bg-overlay p-0 print:hidden sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -698,14 +797,30 @@ export function PdfEditor({
           </div>
         </div>
 
+        {pngError && (
+          <p role="alert" className="mx-4 mb-0 rounded-xl bg-danger-soft px-3 py-2 text-sm font-medium text-danger-ink sm:mx-6">
+            {pngError}
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-6">
           <button type="button" onClick={onBack} className={ghostButton}>
             Voltar
           </button>
-          <button type="button" onClick={onPrint} className={primaryButton}>
-            <Download size={16} aria-hidden />
-            Baixar / imprimir
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handlePng()}
+              disabled={pngBusy || !activeSheet}
+              className={`${secondaryButton} disabled:opacity-50`}
+            >
+              <ImagePlus size={16} aria-hidden />
+              {pngBusy ? 'Gerando imagem...' : 'Baixar imagem (PNG)'}
+            </button>
+            <button type="button" onClick={onPrint} className={primaryButton}>
+              <Download size={16} aria-hidden />
+              Baixar / imprimir
+            </button>
+          </div>
         </div>
       </div>
     </div>

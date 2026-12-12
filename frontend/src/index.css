@@ -189,14 +189,16 @@ body {
 
   @page {
     size: A4 landscape;
-    margin: 10mm;
+    margin: 6mm;
   }
 
-  /* A folha usa a página inteira; fundo/adesivos/logo impressos. */
+  /* A folha preenche a área imprimível inteira (285x198mm), sem
+     faixa branca: fundo/adesivos vão até a borda da margem. */
   .folha-mensal {
     break-after: page;
-    width: auto;
-    min-height: 188mm;
+    width: 284.6mm;
+    height: 197.6mm;
+    min-height: 0;
   }
 
   .folha-mensal:last-child {
@@ -219,9 +221,11 @@ body {
 }
 
 /* ---------- Folha mensal personalizável (PDF, issue #7) ----------
-   Mesmo desenho na pré-visualização e na impressão: largura de A4
-   paisagem, fundo nas margens/cabeçalho e véu claro atrás da tabela
-   para os nomes continuarem legíveis em qualquer fundo. */
+   Mesmo desenho na pré-visualização e na impressão: folha fixa na
+   área imprimível do A4 paisagem com margem de 6mm (285x198mm ≈
+   1077x748px a 96dpi). Cabeçalho no topo, tabela esticando para
+   preencher o meio (linhas/fonte maiores com poucos cultos) e
+   rodapé no pé — sem vazio morto nem faixa branca. */
 .folha-mensal {
   --folha-ink: #2b2118;
   --folha-muted: #5b4a33;
@@ -233,9 +237,9 @@ body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 1047px;
-  min-height: 718px;
-  padding: 30px 38px 22px;
+  width: 1077px;
+  height: 748px;
+  padding: 26px 34px 18px;
   overflow: hidden;
   color: var(--folha-ink);
   font-family: var(--font-body);
@@ -313,6 +317,7 @@ body {
 }
 
 .folha-cabecalho {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -420,7 +425,10 @@ body {
 }
 
 .folha-vazia {
-  font-size: 1.05rem;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
   color: #5b4a33;
   background: var(--folha-veil);
   border: 1.5px dashed #a98f5f;
@@ -430,6 +438,10 @@ body {
 }
 
 .folha-tabela-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
   background: var(--folha-veil);
   border: 1px solid var(--folha-line);
   border-radius: 14px;
@@ -439,17 +451,19 @@ body {
 
 .folha-tabela {
   width: 100%;
+  height: 100%;
   border-collapse: collapse;
-  font-size: 0.93rem;
+  font-size: var(--folha-font, 0.95rem);
+  line-height: 1.3;
   color: #2b2118;
 }
 
 .folha-tabela th,
 .folha-tabela td {
   border: 1px solid var(--folha-line);
-  padding: 5px 9px;
+  padding: 0.34em 0.6em;
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
 }
 
@@ -460,7 +474,7 @@ body {
 .folha-tabela thead th {
   background: var(--folha-head-bg);
   font-family: 'Courier New', Courier, ui-monospace, monospace;
-  font-size: 0.88rem;
+  font-size: 0.9em;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -478,13 +492,20 @@ body {
 .folha-hora {
   display: block;
   font-weight: 400;
-  font-size: 0.85rem;
+  font-size: 0.88em;
   color: #5b4a33;
 }
 
+/* Muitos cultos: data e hora na mesma linha para a folha caber. */
+.folha-densa .folha-hora {
+  display: inline;
+  margin-left: 0.45em;
+}
+
 .folha-rodape {
-  margin-top: auto;
-  padding-top: 12px;
+  flex-shrink: 0;
+  margin-top: 0;
+  padding-top: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
