@@ -554,3 +554,87 @@ body {
   font-size: 1.15rem;
   letter-spacing: 0.2em;
 }
+
+/* Colagem arrastável da folha (issue #7 fase 3): adesivos nas
+   margens/cabeçalho/rodapé, nunca sobre a tabela (zona proibida
+   resolvida em collage.ts). Posição em % da folha. */
+.folha-colagem {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.folha-adesivo {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.folha-adesivo-editavel {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 10px;
+}
+
+.folha-adesivo-editavel:active {
+  cursor: grabbing;
+}
+
+.folha-adesivo-selecionado {
+  outline: 2.5px dashed #9c2b1e;
+  outline-offset: 3px;
+  background: rgba(242, 194, 48, 0.18);
+}
+
+.folha-adesivo-emoji {
+  filter: drop-shadow(0 3px 4px rgba(43, 33, 24, 0.3));
+}
+
+.folha-adesivo-svg {
+  filter: drop-shadow(0 3px 4px rgba(43, 33, 24, 0.25));
+}
+
+.folha-adesivo-icone {
+  color: #2b2118;
+  filter: drop-shadow(0 2px 3px rgba(43, 33, 24, 0.25));
+}
+
+.folha-adesivo-carimbo {
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #9c2b1e;
+  border: 3px solid currentColor;
+  border-radius: 6px;
+  padding: 4px 10px;
+  opacity: 0.9;
+  white-space: nowrap;
+  background: rgba(255, 252, 240, 0.35);
+}
+
+.folha-adesivo-etiqueta {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 9px, rgba(43, 33, 24, 0.35) 9px 10px),
+    #f2c230;
+  border-radius: 4px;
+  box-shadow: 0 3px 8px rgba(43, 33, 24, 0.22);
+}
+
+.folha-adesivo-fita {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(100deg, rgba(242, 220, 160, 0.55), rgba(242, 220, 160, 0.85) 45%, rgba(242, 220, 160, 0.5));
+  border-left: 2px dashed rgba(43, 33, 24, 0.18);
+  border-right: 2px dashed rgba(43, 33, 24, 0.18);
+  box-shadow: 0 2px 5px rgba(43, 33, 24, 0.15);
+}

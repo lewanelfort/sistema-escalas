@@ -1,17 +1,36 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Camera,
   Download,
   HeartHandshake,
   ImagePlus,
   Mic,
+  Minus,
   Music4,
+  Plus,
   RotateCcw,
+  RotateCw,
   Trash2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import {
+  EMOJI_GROUPS,
+  MAX_COLLAGE_ITEMS,
+  MAX_STICKER_SIZE,
+  MIN_STICKER_SIZE,
+  SHEET_HEIGHT,
+  SHEET_WIDTH,
+  SYSTEM_STICKERS,
+  newCollageItem,
+  resolvePosition,
+  sanitizeCollage,
+  stickerDims,
+  type CollageItem,
+  type CollageKind,
+} from './collage';
 import { ghostButton, inputClass, primaryButton, secondaryButton } from '../components/ui';
 import type { MinistrySheet } from './scheduleUtils';
 import { logoIasdManila, logoIasdNoturno } from '../assets/logoIasd';
@@ -47,6 +66,8 @@ export interface PdfStickers {
 export interface PdfMinistryModel {
   background: PdfBackground;
   stickers: PdfStickers;
+  /** Colagem arrastável (emojis/adesivos nas margens), por ministério. */
+  collage: CollageItem[];
 }
 
 export interface PdfIdentity {
@@ -61,6 +82,7 @@ export const DEFAULT_CHURCH_NAME = 'Igreja Adventista do Sétimo Dia';
 export const DEFAULT_MODEL: PdfMinistryModel = {
   background: 'manila',
   stickers: { carimbo: true, etiqueta: true, selo: true, icones: true, faixa: true, emojis: false },
+  collage: [],
 };
 
 export const DEFAULT_IDENTITY: PdfIdentity = { localName: '', logoDataUrl: null };
@@ -143,6 +165,8 @@ export function loadPdfModel(ministryId: number): PdfMinistryModel {
     return {
       background,
       stickers: { ...DEFAULT_MODEL.stickers, ...(parsed.stickers ?? {}) },
+      // Modelo antigo (sem colagem) abre com [] — migração compatível.
+      collage: sanitizeCollage((parsed as { collage?: unknown }).collage),
     };
   } catch {
     return DEFAULT_MODEL;
@@ -219,17 +243,229 @@ function formatDateSheet(iso: string): string {
   return `${weekday} ${day}/${m}`;
 }
 
+
+/** Desenho de um adesivo da colagem (emoji ou adesivo do sistema). */
+export function StickerArt({ item }: { item: Pick<CollageItem, 'kind' | 'value' | 'size'> }) {
+  const { size } = item;
+  if (item.kind === 'emoji') {
+    return (
+      <span
+        aria-hidden
+        className="folha-adesivo-emoji"
+        style={{ fontSize: Math.round(size * 0.86), lineHeight: 1 }}
+      >
+        {item.value}
+      </span>
+    );
+  }
+  switch (item.value) {
+    case 'carimbo':
+      return (
+        <span aria-hidden className="folha-adesivo-carimbo" style={{ fontSize: Math.max(9, size * 0.26) }}>
+          Servindo
+        </span>
+      );
+    case 'etiqueta':
+      return <span aria-hidden className="folha-adesivo-etiqueta" />;
+    case 'fita':
+      return <span aria-hidden className="folha-adesivo-fita" />;
+    case 'estrela':
+      return (
+        <svg aria-hidden viewBox="0 0 24 24" width={size} height={size} className="folha-adesivo-svg">
+          <path
+            d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"
+            fill="#f2c230"
+            stroke="#2b2118"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'coracao':
+      return (
+        <svg aria-hidden viewBox="0 0 24 24" width={size} height={size} className="folha-adesivo-svg">
+          <path
+            d="M12 20.7C6.4 16.9 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4 1 4.4 2.5C13 6 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7-9 10.8z"
+            fill="#c93a2e"
+            stroke="#2b2118"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'microfone':
+      return <Mic aria-hidden size={size} strokeWidth={1.7} className="folha-adesivo-icone" />;
+    case 'musica':
+      return <Music4 aria-hidden size={size} strokeWidth={1.7} className="folha-adesivo-icone" />;
+    case 'camera':
+      return <Camera aria-hidden size={size} strokeWidth={1.7} className="folha-adesivo-icone" />;
+    case 'maos':
+      return <HeartHandshake aria-hidden size={size} strokeWidth={1.7} className="folha-adesivo-icone" />;
+    default:
+      return null;
+  }
+}
+
+export interface CollageEdit {
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onChange: (collage: CollageItem[]) => void;
+}
+
+/**
+ * Camada da colagem sobre a folha. Sem `edit` (impressão/PNG) é só
+ * desenho; com `edit`, cada adesivo arrasta (mouse/toque) e aceita
+ * teclado. Ao soltar, a posição é resolvida para fora da tabela e do
+ * título/logo — adesivo nunca fica sobre os nomes.
+ */
+function CollageLayer({ items, edit }: { items: CollageItem[]; edit?: CollageEdit }) {
+  const dragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    fromX: number;
+    fromY: number;
+    scale: number;
+  } | null>(null);
+
+  if (items.length === 0) return null;
+  const sorted = [...items].sort((a, b) => a.z - b.z);
+
+  function replace(item: CollageItem) {
+    edit?.onChange(items.map((i) => (i.id === item.id ? item : i)));
+  }
+
+  return (
+    <div aria-hidden={!edit} className="folha-colagem">
+      {sorted.map((item) => {
+        const dims = stickerDims(item);
+        const selected = edit?.selectedId === item.id;
+        return (
+          <div
+            key={item.id}
+            data-collage-item={item.id}
+            {...(selected ? { 'data-collage-selected': 'true' } : {})}
+            {...(edit
+              ? {
+                  role: 'button' as const,
+                  tabIndex: 0,
+                  'aria-label': `Adesivo ${item.kind === 'emoji' ? item.value : item.value}. Arraste ou use as setas do teclado para mover; Delete apaga.`,
+                }
+              : {})}
+            className={`folha-adesivo${edit ? ' folha-adesivo-editavel' : ''}${selected ? ' folha-adesivo-selecionado' : ''}`}
+            style={{
+              left: `${item.x}%`,
+              top: `${item.y}%`,
+              width: dims.w,
+              height: dims.h,
+              zIndex: item.z,
+              transform: `translate(-50%, -50%) rotate(${item.rotation}deg)`,
+            }}
+            onPointerDown={
+              edit
+                ? (e) => {
+                    e.preventDefault();
+                    edit.onSelect(item.id);
+                    const sheetEl = (e.currentTarget as HTMLElement).closest('[data-pdf-sheet]');
+                    const rect = sheetEl?.getBoundingClientRect();
+                    dragRef.current = {
+                      id: item.id,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      fromX: item.x,
+                      fromY: item.y,
+                      scale: rect ? rect.width / SHEET_WIDTH : 1,
+                    };
+                    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  }
+                : undefined
+            }
+            onPointerMove={
+              edit
+                ? (e) => {
+                    const drag = dragRef.current;
+                    if (!drag || drag.id !== item.id) return;
+                    const dx = ((e.clientX - drag.startX) / drag.scale / SHEET_WIDTH) * 100;
+                    const dy = ((e.clientY - drag.startY) / drag.scale / SHEET_HEIGHT) * 100;
+                    replace({
+                      ...item,
+                      x: Math.min(100, Math.max(0, drag.fromX + dx)),
+                      y: Math.min(100, Math.max(0, drag.fromY + dy)),
+                    });
+                  }
+                : undefined
+            }
+            onPointerUp={
+              edit
+                ? () => {
+                    const drag = dragRef.current;
+                    dragRef.current = null;
+                    if (!drag || drag.id !== item.id) return;
+                    // Soltou: se invadiu a tabela/título, desliza para
+                    // a borda livre mais próxima (ou volta, se não couber).
+                    replace({
+                      ...item,
+                      ...resolvePosition(item, { x: drag.fromX, y: drag.fromY }),
+                    });
+                  }
+                : undefined
+            }
+            onPointerCancel={
+              edit
+                ? () => {
+                    const drag = dragRef.current;
+                    dragRef.current = null;
+                    if (drag?.id === item.id) replace({ ...item, x: drag.fromX, y: drag.fromY });
+                  }
+                : undefined
+            }
+            onKeyDown={
+              edit
+                ? (e) => {
+                    const step = e.shiftKey ? 3 : 1;
+                    const moves: Record<string, { x: number; y: number }> = {
+                      ArrowLeft: { x: -step, y: 0 },
+                      ArrowRight: { x: step, y: 0 },
+                      ArrowUp: { x: 0, y: -step },
+                      ArrowDown: { x: 0, y: step },
+                    };
+                    if (e.key === 'Delete' || e.key === 'Backspace') {
+                      e.preventDefault();
+                      edit.onChange(items.filter((i) => i.id !== item.id));
+                      edit.onSelect(null);
+                      return;
+                    }
+                    const move = moves[e.key];
+                    if (!move) return;
+                    e.preventDefault();
+                    const moved = { ...item, x: item.x + move.x, y: item.y + move.y };
+                    replace({ ...moved, ...resolvePosition(moved, { x: item.x, y: item.y }) });
+                  }
+                : undefined
+            }
+          >
+            <StickerArt item={item} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Folha mensal personalizada — usada na pré-visualização e na impressão. */
 export function PdfSheet({
   sheet,
   monthText,
   model,
   identity,
+  collageEdit,
 }: {
   sheet: MinistrySheet;
   monthText: string;
   model: PdfMinistryModel;
   identity: PdfIdentity;
+  /** Só no editor: torna a colagem arrastável. Impressão/PNG sem isto. */
+  collageEdit?: CollageEdit;
 }) {
   const color = sheet.ministryColorHex || '#9c2b1e';
   const { stickers } = model;
@@ -355,6 +591,8 @@ export function PdfSheet({
           {stickers.emojis ? '🙏 🎵 ✨ 📖' : ''}
         </span>
       </footer>
+
+      <CollageLayer items={model.collage ?? []} edit={collageEdit} />
     </section>
   );
 }
@@ -382,7 +620,7 @@ const DESIGN_WIDTH = 1077; // área imprimível do A4 paisagem c/ margem de 6mm 
 const DESIGN_HEIGHT = 748; // 198mm a 96dpi
 
 /** Pré-visualização escalada da folha, com zoom opcional. */
-function ScaledPreview({ children, label }: { children: React.ReactNode; label: string }) {
+function ScaledPreview({ children, label, interactive }: { children: React.ReactNode; label: string; interactive?: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [fitWidth, setFitWidth] = useState(0);
@@ -435,7 +673,7 @@ function ScaledPreview({ children, label }: { children: React.ReactNode; label: 
       </div>
       <div
         ref={containerRef}
-        role="img"
+        {...(interactive ? { role: 'group' as const } : { role: 'img' as const })}
         aria-label={label}
         className="overflow-auto rounded-2xl border border-line bg-surface-2 p-2 sm:p-3"
       >
@@ -445,7 +683,7 @@ function ScaledPreview({ children, label }: { children: React.ReactNode; label: 
         >
           <div
             ref={sheetRef}
-            aria-hidden
+            {...(interactive ? {} : { 'aria-hidden': true })}
             className="absolute left-0 top-0 origin-top-left shadow-card"
             style={{ width: DESIGN_WIDTH, transform: `scale(${scale})` }}
           >
@@ -473,6 +711,11 @@ async function downloadSheetPng(sheetEl: HTMLElement, filename: string): Promise
   }
   }
   const clone = sheetEl.cloneNode(true) as HTMLElement;
+  // A marca de seleção do editor nunca sai na imagem.
+  clone.querySelectorAll('[data-collage-selected]').forEach((el) => {
+    el.removeAttribute('data-collage-selected');
+    (el as HTMLElement).classList.remove('folha-adesivo-selecionado');
+  });
   clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
   clone.style.width = `${DESIGN_WIDTH}px`;
   clone.style.height = `${DESIGN_HEIGHT}px`;
@@ -547,6 +790,7 @@ export function PdfEditor({
   const [logoError, setLogoError] = useState<string | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [pngBusy, setPngBusy] = useState(false);
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [pngError, setPngError] = useState<string | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -574,6 +818,24 @@ export function PdfEditor({
     onModelChange(activeSheet.ministryId, { ...activeModel, ...patch });
   }
 
+  const collage = activeModel.collage ?? [];
+  const selectedSticker = collage.find((i) => i.id === selectedStickerId) ?? null;
+
+  function addSticker(kind: CollageKind, value: string) {
+    if (!activeSheet || collage.length >= MAX_COLLAGE_ITEMS) return;
+    const item = newCollageItem(kind, value, collage);
+    updateModel({ collage: [...collage, item] });
+    setSelectedStickerId(item.id);
+  }
+
+  function patchSticker(patch: Partial<CollageItem>) {
+    if (!selectedSticker) return;
+    const next = { ...selectedSticker, ...patch };
+    // Tamanho/rotação novos também respeitam a zona proibida.
+    const resolved = { ...next, ...resolvePosition(next, { x: selectedSticker.x, y: selectedSticker.y }) };
+    updateModel({ collage: collage.map((i) => (i.id === resolved.id ? resolved : i)) });
+  }
+
   async function handleLogo(file: File | undefined) {
     if (!file) return;
     setLogoError(null);
@@ -593,6 +855,8 @@ export function PdfEditor({
   }
 
   async function handlePng() {
+    setSelectedStickerId(null);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
     const sheetEl = editorRef.current?.querySelector<HTMLElement>('[data-pdf-sheet]');
     if (!sheetEl || !activeSheet) return;
     setPngError(null);
@@ -649,7 +913,10 @@ export function PdfEditor({
                     key={sheet.ministryId}
                     type="button"
                     aria-pressed={activeSheet?.ministryId === sheet.ministryId}
-                    onClick={() => setActiveId(sheet.ministryId)}
+                    onClick={() => {
+                      setActiveId(sheet.ministryId);
+                      setSelectedStickerId(null);
+                    }}
                     className={`min-h-[44px] rounded-full border px-4 text-sm font-bold transition ${
                       activeSheet?.ministryId === sheet.ministryId
                         ? 'border-accent bg-accent text-on-accent'
@@ -663,8 +930,21 @@ export function PdfEditor({
             )}
 
             {activeSheet ? (
-              <ScaledPreview label={`Pré-visualização da folha de ${activeSheet.ministryName} de ${monthText}`}>
-                <PdfSheet sheet={activeSheet} monthText={monthText} model={activeModel} identity={identity} />
+              <ScaledPreview
+                interactive
+                label={`Pré-visualização da folha de ${activeSheet.ministryName} de ${monthText}`}
+              >
+                <PdfSheet
+                  sheet={activeSheet}
+                  monthText={monthText}
+                  model={activeModel}
+                  identity={identity}
+                  collageEdit={{
+                    selectedId: selectedStickerId,
+                    onSelect: setSelectedStickerId,
+                    onChange: (next) => updateModel({ collage: next }),
+                  }}
+                />
               </ScaledPreview>
             ) : (
               <ScaledPreview label={`Pré-visualização da folha de ${monthText}, sem escalas`}>
@@ -673,8 +953,9 @@ export function PdfEditor({
             )}
             <p className="mt-2 text-xs text-faint">
               {sheets.length > 1
-                ? 'Cada ministério tem seu próprio fundo e adesivos. Toque no nome para editar a folha dele; a impressão sai com todas.'
+                ? 'Cada ministério tem seu próprio fundo, adesivos e colagem. Toque no nome para editar a folha dele; a impressão sai com todas.'
                 : 'É assim que a folha sai no PDF. Use o zoom para conferir os nomes de perto.'}
+              {' '}Adesivos da colagem arrastam com o dedo ou o mouse, mas nunca ficam sobre a tabela.
             </p>
           </div>
 
@@ -738,6 +1019,136 @@ export function PdfEditor({
               )}
             </section>
 
+            <section aria-labelledby="pdf-colagem">
+              <h3 id="pdf-colagem" className="mb-2 text-sm font-bold uppercase tracking-wide text-ink">
+                Colagem arrastável
+              </h3>
+              <p className="mb-3 text-xs text-faint">
+                Toque para colocar na folha e arraste para onde quiser — cabeçalho, margens e rodapé.
+                Sobre a tabela e o título ela não fica: ao soltar, desliza para a borda livre.
+              </p>
+              {EMOJI_GROUPS.map((group) => (
+                <div key={group.label} className="mb-2">
+                  <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-faint">{group.label}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.emojis.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        disabled={!activeSheet || collage.length >= MAX_COLLAGE_ITEMS}
+                        aria-label={`Adicionar emoji ${emoji} à folha`}
+                        onClick={() => addSticker('emoji', emoji)}
+                        className="grid min-h-[44px] min-w-[44px] place-items-center rounded-xl border border-line-strong bg-surface text-[22px] leading-none transition hover:bg-surface-2 disabled:opacity-50"
+                      >
+                        <span aria-hidden>{emoji}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="mb-2">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-faint">Adesivos do sistema</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {SYSTEM_STICKERS.map((sticker) => (
+                    <button
+                      key={sticker.id}
+                      type="button"
+                      disabled={!activeSheet || collage.length >= MAX_COLLAGE_ITEMS}
+                      aria-label={`Adicionar adesivo ${sticker.label} à folha`}
+                      title={sticker.label}
+                      onClick={() => addSticker('sistema', sticker.id)}
+                      className="grid min-h-[44px] min-w-[52px] place-items-center overflow-hidden rounded-xl border border-line-strong bg-surface px-1.5 text-ink transition hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      <StickerArt item={{ kind: 'sistema', value: sticker.id, size: 26 }} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {selectedSticker ? (
+                <div className="rounded-2xl border border-line bg-surface p-3">
+                  <p className="mb-2 text-sm font-semibold text-ink">
+                    Adesivo selecionado{' '}
+                    <span aria-hidden>
+                      {selectedSticker.kind === 'emoji' ? selectedSticker.value : ''}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Diminuir adesivo"
+                      disabled={selectedSticker.size <= MIN_STICKER_SIZE}
+                      onClick={() => patchSticker({ size: Math.max(MIN_STICKER_SIZE, selectedSticker.size - 6) })}
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line-strong bg-surface text-ink transition hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      <Minus size={17} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Aumentar adesivo"
+                      disabled={selectedSticker.size >= MAX_STICKER_SIZE}
+                      onClick={() => patchSticker({ size: Math.min(MAX_STICKER_SIZE, selectedSticker.size + 6) })}
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line-strong bg-surface text-ink transition hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      <Plus size={17} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Girar adesivo para a esquerda"
+                      onClick={() => patchSticker({ rotation: Math.max(-45, selectedSticker.rotation - 8) })}
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line-strong bg-surface text-ink transition hover:bg-surface-2"
+                    >
+                      <RotateCcw size={17} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Girar adesivo para a direita"
+                      onClick={() => patchSticker({ rotation: Math.min(45, selectedSticker.rotation + 8) })}
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line-strong bg-surface text-ink transition hover:bg-surface-2"
+                    >
+                      <RotateCw size={17} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Trazer adesivo para a frente"
+                      onClick={() =>
+                        patchSticker({ z: collage.reduce((max, i) => Math.max(max, i.z), 0) + 1 })
+                      }
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line-strong bg-surface text-ink transition hover:bg-surface-2"
+                    >
+                      <ArrowUp size={17} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Apagar adesivo"
+                      onClick={() => {
+                        updateModel({ collage: collage.filter((i) => i.id !== selectedSticker.id) });
+                        setSelectedStickerId(null);
+                      }}
+                      className="grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-line-strong bg-surface text-danger-ink transition hover:bg-danger-soft"
+                    >
+                      <Trash2 size={17} aria-hidden />
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-faint">
+                    No teclado: setas movem o adesivo focado (Shift = passo maior) e Delete apaga.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-faint">
+                  {collage.length === 0
+                    ? 'Nenhum adesivo ainda nesta folha.'
+                    : `${collage.length} adesivo(s) na folha. Toque num deles para ajustar tamanho, giro e ordem.`}
+                </p>
+              )}
+              {collage.length >= MAX_COLLAGE_ITEMS && (
+                <p role="alert" className="mt-2 rounded-xl bg-warn-soft px-3 py-2 text-sm font-medium text-warn-ink">
+                  Limite de {MAX_COLLAGE_ITEMS} adesivos por folha atingido. Apague um para colocar outro.
+                </p>
+              )}
+            </section>
+
+
             <section aria-labelledby="pdf-fundo">
               <h3 id="pdf-fundo" className="mb-2 text-sm font-bold uppercase tracking-wide text-ink">
                 Fundo da folha{activeSheet ? ` · ${activeSheet.ministryName}` : ''}
@@ -793,10 +1204,15 @@ export function PdfEditor({
               </ul>
             </section>
 
+
             <button
               type="button"
               disabled={!activeSheet}
-              onClick={() => activeSheet && onModelChange(activeSheet.ministryId, DEFAULT_MODEL)}
+              onClick={() => {
+                if (!activeSheet) return;
+                onModelChange(activeSheet.ministryId, DEFAULT_MODEL);
+                setSelectedStickerId(null);
+              }}
               className={`${ghostButton} disabled:opacity-50`}
             >
               <RotateCcw size={16} aria-hidden />

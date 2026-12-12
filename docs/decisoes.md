@@ -176,3 +176,22 @@ na página (Recepção, Diaconato, Ancionato, Comunicação, Música,
 Secretaria, Tesouraria, ASA e Criança — esta só via Lingo) usam o
 selo do sistema (inicial + cor), e o admin pode subir a logo oficial
 de qualquer ministério na tela de ministérios.
+
+## Colagem arrastável na folha mensal
+
+A folha personalizável ganhou colagem livre (issue #7, fase 3): paleta
+de emojis por tema (fé, música, mídia, recepção, celebração) e
+adesivos do sistema (carimbo, etiqueta, fita, estrela, coração e
+ícones de serviço). Tocar adiciona; arrastar move com mouse ou dedo;
+o selecionado ajusta tamanho, giro, ordem e apaga (teclado: setas e
+Delete). Posições são percentuais da folha, salvas no modelo por
+ministério neste aparelho junto de fundo/adesivos fixos — modelo
+antigo sem colagem abre vazio, e "Restaurar padrão" limpa tudo.
+
+A regra central é a **zona proibida**: adesivo nunca fica sobre a
+tabela da escala nem sobre o título/logo. Durante o arrasto ele pode
+passar por cima, mas ao soltar desliza para a borda livre mais
+próxima (cabeçalho, margens ou rodapé); se não couber, volta à
+posição anterior. A mesma resolução vale para teclado,
+redimensionamento e leitura do modelo salvo. Impressão e PNG usam o
+mesmo desenho da pré-visualização, sem marca de seleção.
