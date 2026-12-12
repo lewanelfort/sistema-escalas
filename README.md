@@ -89,7 +89,7 @@ não duplica nada nem sobrescreve senha já trocada pela tela
 
 ## Deploy (produção)
 
-O caminho preparado é **Render (grátis) + Neon (PostgreSQL grátis)**:
+No ar em **https://escala-viva.onrender.com**, hospedado em **Render (grátis) + Neon (PostgreSQL grátis)**:
 um serviço único, com o `Dockerfile` da raiz buildando o frontend e o
 backend servindo tela e API no mesmo endereço, banco externo via
 `DATABASE_URL`, CORS fechado e seed limpo. O `render.yaml` descreve o
@@ -105,9 +105,8 @@ existente ainda exige migração manual.
 
 ## Status
 
-Rodando localmente via Docker, em uso e evolução na igreja. O pacote de
-hospedagem está preparado (serviço único, seed limpo, troca de senha,
-guia de deploy); a subida no Render é o próximo passo. O
+No ar desde 11/12/2026 em https://escala-viva.onrender.com, em teste
+com a primeira presidente de ministério. O
 `docker-compose.yml` continua sendo o ambiente de desenvolvimento
 (Vite dev server e `uvicorn --reload`).
 
@@ -116,7 +115,7 @@ guia de deploy); a subida no Render é o próximo passo. O
 - [x] Identidade visual própria com dois temas (claro/escuro)
 - [x] Escala geral dividida: calendário do mês + detalhe por dia
 - [x] Download da escala mensal em PDF, uma folha por ministério
-- [x] Hospedagem preparada: serviço único, CORS restrito, seed limpo e guia Render + Neon (subida pendente)
+- [x] Hospedagem no ar: Render + Neon, serviço único, CORS restrito e seed limpo
 - [x] Avisar pelo WhatsApp (fase 1): botão com mensagem pronta na presidência, telefone validado no cadastro
 - [ ] Área do voluntário, se houver demanda (link pessoal, sem conta)
 - [ ] Alertas automáticos de WhatsApp, só se a demanda justificar (canal oficial)
