@@ -1,7 +1,7 @@
 from datetime import date, time
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.phone import normalize_br_phone
 
@@ -38,7 +38,17 @@ class AuthConfigOut(BaseModel):
 
 
 class GoogleLoginRequest(BaseModel):
-    credential: str = Field(..., min_length=1)
+    """Botão customizado manda access_token; credential (ID token) é o
+    formato antigo, mantido por compatibilidade. Exatamente um dos dois."""
+
+    credential: Optional[str] = Field(None, min_length=1)
+    access_token: Optional[str] = Field(None, min_length=1)
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if bool(self.credential) == bool(self.access_token):
+            raise ValueError("Envie credential ou access_token.")
+        return self
 
 
 class GoogleAuthOut(BaseModel):

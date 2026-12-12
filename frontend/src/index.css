@@ -304,12 +304,3 @@ body {
     print-color-adjust: exact;
   }
 }
-
-/* Botão do Google (iframe do GIS): sem o fundo branco nos cantos */
-.google-btn iframe {
-  color-scheme: dark;
-  background: transparent !important;
-}
-:root[data-theme='manila'] .google-btn iframe {
-  color-scheme: light;
-}

@@ -4,7 +4,11 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.core.config import settings
-from app.core.google_auth import GoogleTokenError, verify_google_credential
+from app.core.google_auth import (
+    GoogleTokenError,
+    verify_google_access_token,
+    verify_google_credential,
+)
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import User, UserRole, UserStatus
 from app.schemas.schemas import (
@@ -82,7 +86,14 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
             detail="Login com Google ainda não foi configurado.",
         )
     try:
-        claims = verify_google_credential(payload.credential, settings.GOOGLE_CLIENT_ID)
+        if payload.access_token:
+            claims = verify_google_access_token(
+                payload.access_token, settings.GOOGLE_CLIENT_ID
+            )
+        else:
+            claims = verify_google_credential(
+                payload.credential, settings.GOOGLE_CLIENT_ID
+            )
     except GoogleTokenError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

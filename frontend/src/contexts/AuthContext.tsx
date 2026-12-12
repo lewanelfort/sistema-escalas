@@ -7,7 +7,7 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  loginWithGoogle: (credential: string) => Promise<{ status: 'approved'; user: User } | { status: 'pending'; detail: string }>;
+  loginWithGoogle: (accessToken: string) => Promise<{ status: 'approved'; user: User } | { status: 'pending'; detail: string }>;
   logout: () => void;
 }
 
@@ -69,14 +69,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(
     async (
-      credential: string,
+      accessToken: string,
     ): Promise<{ status: 'approved'; user: User } | { status: 'pending'; detail: string }> => {
       const res = await api.post<{
         status: 'approved' | 'pending';
         detail?: string | null;
         access_token?: string | null;
         user?: User | null;
-      }>('/api/auth/google', { credential });
+      }>('/api/auth/google', { access_token: accessToken });
       if (res.data.status === 'pending' || !res.data.access_token || !res.data.user) {
         return { status: 'pending', detail: res.data.detail ?? 'Pedido enviado! Aguarde a aprovação.' };
       }
