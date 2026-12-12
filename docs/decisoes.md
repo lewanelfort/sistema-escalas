@@ -195,3 +195,23 @@ próxima (cabeçalho, margens ou rodapé); se não couber, volta à
 posição anterior. A mesma resolução vale para teclado,
 redimensionamento e leitura do modelo salvo. Impressão e PNG usam o
 mesmo desenho da pré-visualização, sem marca de seleção.
+
+## Cultos recorrentes e copiar escala anterior
+
+**Gerar cultos do mês** (Admin → Eventos): nome, um ou mais dias da
+semana, mês/ano e horário (término opcional), com pré-visualização
+das datas. A geração é idempotente no backend
+(`POST /api/services/batch`): culto com mesmo nome, data e horário de
+início já existente é pulado e reportado — repetir a geração do mês
+não duplica nada.
+
+**Copiar do culto anterior** (Presidência → Montar Escala): traz
+voluntário, função e pontos do culto anterior mais recente em que o
+ministério teve escala, sem duplicar quem já está escalado no culto
+atual; quem saiu da equipe ou estouraria o limite diário de pontos é
+pulado, e a tela reporta copiados/pulados. Presidente comum só copia
+o próprio ministério; coordenadora (Escola Sabatina) e admin, qualquer
+ministério ativo. Para a Escola Sabatina, a cópia inclui o programa do
+culto anterior com programa (partes e responsáveis, sem duplicar parte
+já existente), e a aba do programa tem o botão próprio "Copiar
+programa do sábado anterior".

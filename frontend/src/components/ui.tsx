@@ -25,8 +25,8 @@ export function formatDateBR(iso: string): string {
   return y && m && d ? `${d}/${m}/${y}` : iso;
 }
 
-export function formatTime(t: string): string {
-  return t.slice(0, 5);
+export function formatTime(t: string | null | undefined): string {
+  return t ? t.slice(0, 5) : '';
 }
 
 // ---------- Classes reutilizáveis ----------

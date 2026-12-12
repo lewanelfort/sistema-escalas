@@ -54,7 +54,7 @@ export interface ServiceEventOut {
   title: string;
   service_date: string; // YYYY-MM-DD
   start_time: string; // HH:MM:SS
-  end_time: string;
+  end_time: string | null;
   notes: string | null;
 }
 
@@ -62,8 +62,25 @@ export interface ServiceEventPayload {
   title: string;
   service_date: string;
   start_time: string;
-  end_time: string;
+  end_time: string | null;
   notes?: string | null;
+}
+
+export interface ServiceEventBatchPayload {
+  title: string;
+  weekdays: number[]; // 0=segunda ... 5=sábado, 6=domingo
+  year: number;
+  month: number;
+  start_time: string;
+  end_time: string | null;
+  notes?: string | null;
+}
+
+export interface ServiceEventBatchOut {
+  created: ServiceEventOut[];
+  skipped_dates: string[];
+  created_count: number;
+  skipped_count: number;
 }
 
 export interface VolunteerOut {

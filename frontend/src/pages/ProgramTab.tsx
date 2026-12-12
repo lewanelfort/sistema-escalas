@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowDown, ArrowUp, ListPlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, ListPlus, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import {
   Banner,
@@ -15,7 +15,7 @@ import {
 import { MinistryBadge } from '../components/MinistryBadge';
 import type { MinistryOut } from '../types/admin';
 import type { ProgramPart } from '../types';
-import type { ServiceOut, VolunteerOut } from '../types/presidency';
+import type { CopyPreviousOut, ServiceOut, VolunteerOut } from '../types/presidency';
 
 /*
  * Programa da Escola Sabatina: o presidente coordenador monta as
@@ -23,7 +23,13 @@ import type { ServiceOut, VolunteerOut } from '../types/presidency';
  * responsável por cada parte. Backend restringe a escrita a admin +
  * presidente coordenador.
  */
-export function ProgramTab({ ministries }: { ministries: MinistryOut[] }) {
+export function ProgramTab({
+  ministries,
+  coordinatorMinistryId,
+}: {
+  ministries: MinistryOut[];
+  coordinatorMinistryId: number | null;
+}) {
   const [services, setServices] = useState<ServiceOut[]>([]);
   const [serviceId, setServiceId] = useState('');
   const [parts, setParts] = useState<ProgramPart[]>([]);
@@ -83,6 +89,32 @@ export function ProgramTab({ ministries }: { ministries: MinistryOut[] }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function copyPreviousProgram() {
+    if (!service || coordinatorMinistryId === null) return;
+    setBusy(true);
+    setError(null);
+    setSuccess(null);
+    api
+      .post<CopyPreviousOut>('/api/assignments/copy-previous', {
+        service_id: service.id,
+        ministry_id: coordinatorMinistryId,
+        include_assignments: false,
+        include_program: true,
+      })
+      .then(async (res) => {
+        const r = res.data;
+        setSuccess(
+          r.program_source_service
+            ? `${r.program_copied} parte(s) copiada(s) do programa de ${formatDateBR(r.program_source_service.service_date)}` +
+                (r.program_skipped > 0 ? ` (${r.program_skipped} já existia(m) neste culto).` : '.')
+            : 'Nenhum culto anterior com programa para copiar.',
+        );
+        await loadParts(service.id);
+      })
+      .catch((err) => setError(apiErrorMessage(err, 'Erro ao copiar o programa anterior.')))
+      .finally(() => setBusy(false));
   }
 
   function useTemplate() {
@@ -163,9 +195,14 @@ export function ProgramTab({ ministries }: { ministries: MinistryOut[] }) {
       {service && !loading && parts.length === 0 && (
         <div className="rounded-2xl border border-line bg-surface p-6 text-center shadow-card">
           <p className="text-sm text-muted">Este culto ainda não tem programa montado.</p>
-          <button onClick={useTemplate} disabled={busy} className={`${primaryButton} mt-4`}>
-            <ListPlus size={16} aria-hidden /> Usar programa padrão
-          </button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button onClick={copyPreviousProgram} disabled={busy} className={primaryButton}>
+              <Copy size={16} aria-hidden /> Copiar programa do sábado anterior
+            </button>
+            <button onClick={useTemplate} disabled={busy} className={secondaryButton}>
+              <ListPlus size={16} aria-hidden /> Usar programa padrão
+            </button>
+          </div>
           <p className="mt-2 text-xs text-faint">
             Abertura, Louvor, Oração, Boas-vindas, Informativo/Missão, Estudo da Lição e Encerramento —
             tudo editável depois.
@@ -174,7 +211,13 @@ export function ProgramTab({ ministries }: { ministries: MinistryOut[] }) {
       )}
 
       {service && parts.length > 0 && (
-        <ol className="space-y-3">
+        <>
+          <div className="flex justify-end">
+            <button onClick={copyPreviousProgram} disabled={busy} className={secondaryButton}>
+              <Copy size={16} aria-hidden /> Copiar programa do sábado anterior
+            </button>
+          </div>
+          <ol className="space-y-3">
           {parts.map((part, index) => {
             const ministry = ministries.find((m) => m.id === part.ministry_id);
             return (
@@ -279,7 +322,8 @@ export function ProgramTab({ ministries }: { ministries: MinistryOut[] }) {
               </li>
             );
           })}
-        </ol>
+          </ol>
+        </>
       )}
 
       {service && (

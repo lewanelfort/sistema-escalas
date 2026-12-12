@@ -32,7 +32,7 @@ export interface ServiceOut {
   title: string;
   service_date: string; // YYYY-MM-DD
   start_time: string; // HH:MM:SS
-  end_time: string; // HH:MM:SS
+  end_time: string | null; // HH:MM:SS
   notes: string | null;
 }
 
@@ -60,3 +60,12 @@ export interface AssignmentPayload {
 }
 
 export type AssignmentPoints = 1 | 2 | 3;
+
+export interface CopyPreviousOut {
+  source_service: ServiceOut | null;
+  copied: number;
+  skipped: number;
+  program_source_service: ServiceOut | null;
+  program_copied: number;
+  program_skipped: number;
+}

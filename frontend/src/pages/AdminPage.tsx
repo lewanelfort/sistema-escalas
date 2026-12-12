@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarDays, ImagePlus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ImagePlus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatPhone, maskPhoneInput } from '../phone';
 import {
@@ -23,6 +23,8 @@ import type {
   MinistryOut,
   MinistryPayload,
   MinistryVolunteerLink,
+  ServiceEventBatchOut,
+  ServiceEventBatchPayload,
   ServiceEventOut,
   ServiceEventPayload,
   UserCreatePayload,
@@ -1194,6 +1196,7 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [editing, setEditing] = useState<ServiceEventOut | 'new' | null>(null);
+  const [generating, setGenerating] = useState(false);
   const [toDelete, setToDelete] = useState<ServiceEventOut | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -1235,6 +1238,28 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  async function generate(payload: ServiceEventBatchPayload) {
+    setBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await api.post<ServiceEventBatchOut>('/api/services/batch', payload);
+      const { created_count, skipped_count } = res.data;
+      setSuccess(
+        skipped_count > 0
+          ? `${created_count} culto(s) criado(s); ${skipped_count} já existia(m) e foi/foram pulado(s), sem duplicar.`
+          : `${created_count} culto(s) criado(s) com sucesso.`,
+      );
+      setGenerating(false);
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Erro ao gerar os cultos do mês.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(ev: ServiceEventOut) {
     setBusy(true);
     setError(null);
@@ -1253,14 +1278,16 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">{items.length} evento(s), por data.</p>
-        <button
-          onClick={() => setEditing('new')}
-          className={primaryButton}
-        >
-          <Plus size={16} /> Novo evento
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setGenerating(true)} className={secondaryButton}>
+            <CalendarPlus size={16} /> Gerar cultos do mês
+          </button>
+          <button onClick={() => setEditing('new')} className={primaryButton}>
+            <Plus size={16} /> Novo evento
+          </button>
+        </div>
       </div>
 
       {success && <Banner kind="success" message={success} />}
@@ -1277,7 +1304,7 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
                   <span className="font-semibold text-ink">{ev.title}</span>
                 </div>
                 <p className="text-sm text-muted">
-                  {formatDateBR(ev.service_date)} · {formatTime(ev.start_time)} – {formatTime(ev.end_time)}
+                  {formatDateBR(ev.service_date)} · {formatTime(ev.start_time)}{ev.end_time ? ` – ${formatTime(ev.end_time)}` : ''}
                 </p>
                 {ev.notes && <p className="text-sm text-muted">{ev.notes}</p>}
               </div>
@@ -1301,6 +1328,15 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
           busy={busy}
           onCancel={() => setEditing(null)}
           onSubmit={(payload) => save(payload, editing === 'new' ? undefined : editing.id)}
+        />
+      )}
+
+      {generating && (
+        <RecurringForm
+          existing={items}
+          busy={busy}
+          onCancel={() => setGenerating(false)}
+          onSubmit={generate}
         />
       )}
 
@@ -1337,12 +1373,13 @@ function EventForm({
   function handle(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
-    if (endTime <= startTime) return setFormError('O horário de término deve ser posterior ao de início.');
+    if (endTime && endTime <= startTime)
+      return setFormError('O horário de término deve ser posterior ao de início.');
     onSubmit({
       title: title.trim(),
       service_date: date,
       start_time: `${startTime}:00`,
-      end_time: `${endTime}:00`,
+      end_time: endTime ? `${endTime}:00` : null,
       notes: notes.trim() || null,
     });
   }
@@ -1361,8 +1398,8 @@ function EventForm({
           <Field label="Início">
             <input required type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className={inputClass} />
           </Field>
-          <Field label="Término">
-            <input required type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={inputClass} />
+          <Field label="Término (opcional)">
+            <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={inputClass} />
           </Field>
         </div>
         <Field label="Observações">
@@ -1378,6 +1415,200 @@ function EventForm({
             className={primaryButton}
           >
             {busy ? 'Salvando...' : 'Salvar'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// Dias da semana na convenção do backend: 0=segunda ... 6=domingo.
+const WEEKDAYS: { value: number; label: string; short: string }[] = [
+  { value: 6, label: 'Domingo', short: 'dom' },
+  { value: 0, label: 'Segunda', short: 'seg' },
+  { value: 1, label: 'Terça', short: 'ter' },
+  { value: 2, label: 'Quarta', short: 'qua' },
+  { value: 3, label: 'Quinta', short: 'qui' },
+  { value: 4, label: 'Sexta', short: 'sex' },
+  { value: 5, label: 'Sábado', short: 'sáb' },
+];
+
+function RecurringForm({
+  existing,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  existing: ServiceEventOut[];
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (p: ServiceEventBatchPayload) => void;
+}) {
+  const now = new Date();
+  const [title, setTitle] = useState('');
+  const [weekdays, setWeekdays] = useState<number[]>([5]);
+  const [month, setMonth] = useState(
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+  );
+  const [startTime, setStartTime] = useState('08:30');
+  const [endTime, setEndTime] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const dates = useMemo(() => {
+    const [year, mon] = month.split('-').map(Number);
+    if (!year || !mon) return [];
+    const last = new Date(year, mon, 0).getDate();
+    const out: { iso: string; weekday: number }[] = [];
+    for (let day = 1; day <= last; day += 1) {
+      const d = new Date(year, mon - 1, day);
+      const pythonWeekday = (d.getDay() + 6) % 7;
+      if (weekdays.includes(pythonWeekday)) {
+        out.push({
+          iso: `${year}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+          weekday: pythonWeekday,
+        });
+      }
+    }
+    return out;
+  }, [month, weekdays]);
+
+  const alreadyExists = (iso: string) =>
+    existing.some(
+      (ev) =>
+        ev.service_date === iso &&
+        ev.title.trim().toLowerCase() === title.trim().toLowerCase() &&
+        formatTime(ev.start_time) === startTime,
+    );
+  const newCount = dates.filter((d) => !alreadyExists(d.iso)).length;
+
+  function toggleWeekday(value: number) {
+    setWeekdays((current) =>
+      current.includes(value) ? current.filter((v) => v !== value) : [...current, value],
+    );
+  }
+
+  function handle(e: FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (!title.trim()) return setFormError('Informe o nome do culto.');
+    if (weekdays.length === 0) return setFormError('Marque pelo menos um dia da semana.');
+    if (!startTime) return setFormError('Informe o horário de início.');
+    if (endTime && endTime <= startTime)
+      return setFormError('O horário de término deve ser posterior ao de início.');
+    const [year, mon] = month.split('-').map(Number);
+    onSubmit({
+      title: title.trim(),
+      weekdays,
+      year,
+      month: mon,
+      start_time: `${startTime}:00`,
+      end_time: endTime ? `${endTime}:00` : null,
+    });
+  }
+
+  return (
+    <Modal title="Gerar cultos do mês" onClose={onCancel}>
+      <form onSubmit={handle} className="space-y-4">
+        {formError && <Banner kind="error" message={formError} />}
+        <Field label="Nome do culto">
+          <input
+            required
+            maxLength={255}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Ex.: Culto de Sábado"
+            className={inputClass}
+          />
+        </Field>
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-ink">Dias da semana</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {WEEKDAYS.map((day) => {
+              const active = weekdays.includes(day.value);
+              return (
+                <button
+                  key={day.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleWeekday(day.value)}
+                  className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+                    active
+                      ? 'border-accent bg-accent text-on-accent'
+                      : 'border-line-strong bg-surface text-ink hover:bg-surface-2'
+                  }`}
+                >
+                  {day.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field label="Mês">
+            <input
+              required
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Início">
+            <input
+              required
+              type="time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Término (opcional)">
+            <input
+              type="time"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface-2 p-3">
+          <p className="text-sm font-semibold text-ink">
+            Pré-visualização: {dates.length} culto(s)
+            {dates.length !== newCount && ` · ${newCount} novo(s), ${dates.length - newCount} já existe(m)`}
+          </p>
+          {dates.length === 0 ? (
+            <p className="mt-1 text-sm text-muted">Nenhuma data com os dias marcados neste mês.</p>
+          ) : (
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {dates.map((d) => (
+                <li
+                  key={d.iso}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    alreadyExists(d.iso)
+                      ? 'bg-surface-3 text-muted line-through'
+                      : 'bg-label text-on-label'
+                  }`}
+                >
+                  {WEEKDAYS.find((w) => w.value === d.weekday)?.short} {formatDateBR(d.iso)}
+                  {alreadyExists(d.iso) ? ' · já existe' : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-xs text-faint">
+            Culto com mesmo nome, data e horário não é duplicado — é pulado.
+          </p>
+        </div>
+        <div className="flex justify-end gap-3 pt-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-md px-4 py-2 text-sm text-muted hover:bg-surface-2"
+          >
+            Cancelar
+          </button>
+          <button type="submit" disabled={busy || newCount === 0} className={primaryButton}>
+            <CalendarPlus size={16} /> {busy ? 'Gerando...' : `Gerar ${newCount} culto(s)`}
           </button>
         </div>
       </form>

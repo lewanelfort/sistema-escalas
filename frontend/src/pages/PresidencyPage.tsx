@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarDays, MessageCircle, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, Copy, MessageCircle, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { api } from '../api/client';
 import {
   Banner,
@@ -13,6 +13,7 @@ import {
   formatTime,
   inputClass,
   primaryButton,
+  secondaryButton,
 } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -29,6 +30,7 @@ import type {
   AssignmentOut,
   AssignmentPayload,
   AssignmentPoints,
+  CopyPreviousOut,
   DailyPointsOut,
   MinistryVolunteerOut,
   ServiceOut,
@@ -56,6 +58,7 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [toRemove, setToRemove] = useState<AssignmentOut | null>(null);
+  const [confirmCopy, setConfirmCopy] = useState(false);
 
   const service = services.find((s) => String(s.id) === serviceId) ?? null;
   const serviceIdNum = service?.id ?? null;
@@ -128,6 +131,44 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
     }
   }
 
+  async function copyPrevious() {
+    if (serviceIdNum === null || serviceDate === null) return;
+    setBusy(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const res = await api.post<CopyPreviousOut>('/api/assignments/copy-previous', {
+        service_id: serviceIdNum,
+        ministry_id: ministryId,
+      });
+      const r = res.data;
+      setConfirmCopy(false);
+      if (!r.source_service && !r.program_source_service) {
+        setSuccess('Nenhum culto anterior com escala deste ministério para copiar.');
+      } else {
+        const parts: string[] = [];
+        if (r.source_service) {
+          parts.push(
+            `${r.copied} escalado(s) copiado(s) de ${formatDateBR(r.source_service.service_date)}` +
+              (r.skipped > 0 ? ` (${r.skipped} pulado(s), já escalado(s) ou fora da equipe)` : ''),
+          );
+        }
+        if (r.program_source_service) {
+          parts.push(
+            `${r.program_copied} parte(s) do programa copiada(s)` +
+              (r.program_skipped > 0 ? ` (${r.program_skipped} já existia(m))` : ''),
+          );
+        }
+        setSuccess(parts.join(' · ') + '.');
+      }
+      await loadAssignments(serviceIdNum, serviceDate);
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Erro ao copiar a escala anterior.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removeAssignment(a: AssignmentOut) {
     if (serviceIdNum === null || serviceDate === null) return;
     setBusy(true);
@@ -168,8 +209,11 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
       {service && (
         <>
           <div className="rounded-2xl border border-line bg-surface shadow-card shadow-sm">
-            <div className="border-b border-line px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
               <h2 className="font-semibold text-ink">Escalados neste culto</h2>
+              <button onClick={() => setConfirmCopy(true)} disabled={busy} className={secondaryButton}>
+                <Copy size={16} aria-hidden /> Copiar do culto anterior
+              </button>
             </div>
             {loadingAssignments ? (
               <p className="p-4 text-sm text-muted">Carregando escala...</p>
@@ -232,6 +276,18 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
 
           <AssignForm members={members} points={points} busy={busy} onSubmit={addAssignment} />
         </>
+      )}
+
+      {confirmCopy && service && (
+        <ConfirmDialog
+          title="Copiar do culto anterior"
+          confirmLabel="Copiar escala"
+          busyLabel="Copiando..."
+          message={`Trazer os escalados de ${ministryName} do culto anterior mais recente para "${service.title}" (${formatDateBR(service.service_date)})? Quem já estiver escalado neste culto não é duplicado.`}
+          busy={busy}
+          onCancel={() => setConfirmCopy(false)}
+          onConfirm={copyPrevious}
+        />
       )}
 
       {toRemove && (
@@ -756,7 +812,12 @@ export default function PresidencyPage() {
           {tab === 'team' && (
             <TeamTab key={`t-${ministryId}`} ministryId={ministryId} ministryName={ministry?.name ?? 'ministério'} />
           )}
-          {tab === 'program' && <ProgramTab ministries={ministries} />}
+          {tab === 'program' && (
+            <ProgramTab
+              ministries={ministries}
+              coordinatorMinistryId={ministries.find((m) => m.is_coordinator)?.id ?? null}
+            />
+          )}
         </>
       )}
     </div>

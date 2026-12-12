@@ -209,7 +209,7 @@ class ServiceEventCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     service_date: date
     start_time: time
-    end_time: time
+    end_time: Optional[time] = None
     notes: Optional[str] = None
 
 
@@ -226,8 +226,39 @@ class ServiceEventOut(ORMBase):
     title: str
     service_date: date
     start_time: time
-    end_time: time
+    end_time: Optional[time] = None
     notes: Optional[str] = None
+
+
+class ServiceEventBatchCreate(BaseModel):
+    """Cultos recorrentes: gera os cultos de um mês de uma vez.
+
+    weekdays usa a convenção do Python: 0=segunda ... 5=sábado, 6=domingo.
+    A geração é idempotente: culto com mesmo título+data+horário de
+    início já existente é pulado, nunca duplicado.
+    """
+
+    title: str = Field(..., min_length=1, max_length=255)
+    weekdays: List[int] = Field(..., min_length=1, max_length=7)
+    year: int = Field(..., ge=2000, le=2100)
+    month: int = Field(..., ge=1, le=12)
+    start_time: time
+    end_time: Optional[time] = None
+    notes: Optional[str] = None
+
+    @field_validator("weekdays")
+    @classmethod
+    def _weekdays_valid(cls, value: List[int]) -> List[int]:
+        if any(day < 0 or day > 6 for day in value):
+            raise ValueError("Dia da semana inválido (use 0=segunda a 6=domingo).")
+        return sorted(set(value))
+
+
+class ServiceEventBatchOut(BaseModel):
+    created: List[ServiceEventOut]
+    skipped_dates: List[date]
+    created_count: int
+    skipped_count: int
 
 
 # ---------- Assignments ----------
@@ -237,6 +268,24 @@ class AssignmentCreate(BaseModel):
     volunteer_id: int
     role_name: str = Field(..., min_length=1, max_length=255)
     points: int = Field(..., ge=1, le=3)
+
+
+class CopyPreviousRequest(BaseModel):
+    """Copiar escala (e programa, na Escola Sabatina) do culto anterior."""
+
+    service_id: int
+    ministry_id: int
+    include_assignments: bool = True
+    include_program: bool = True
+
+
+class CopyPreviousOut(BaseModel):
+    source_service: Optional[ServiceEventOut] = None
+    copied: int = 0
+    skipped: int = 0
+    program_source_service: Optional[ServiceEventOut] = None
+    program_copied: int = 0
+    program_skipped: int = 0
 
 
 class AssignmentOut(ORMBase):
