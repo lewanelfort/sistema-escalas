@@ -460,14 +460,19 @@ export function PdfEditor({
   const closeRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    // Só na abertura: se rodar a cada render, rouba o foco do campo
+    // "Nome da igreja" a cada letra e o teclado do celular fecha.
+  }, []);
 
   const activeSheet = sheets.find((s) => s.ministryId === activeId) ?? sheets[0] ?? null;
   const activeModel = activeSheet ? (models[activeSheet.ministryId] ?? DEFAULT_MODEL) : DEFAULT_MODEL;
