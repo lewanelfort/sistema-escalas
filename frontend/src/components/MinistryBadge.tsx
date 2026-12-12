@@ -3,7 +3,7 @@ import { ministryLogos } from '../assets/ministryLogos';
 /**
  * Selo do ministério: logo oficial embutida (catálogo IASD) ou logo
  * subida pelo admin; sem logo, selo do sistema com inicial + cor.
- * Logo oficial vai sobre fundo claro para continuar legível nos dois temas.
+ * Logo oficial é transparente e vai direto sobre o cartão, sem caixa de fundo.
  */
 export function MinistryBadge({
   name,
@@ -28,7 +28,7 @@ export function MinistryBadge({
   if (logo) {
     return (
       <span
-        className={`inline-flex ${dims} shrink-0 items-center justify-center rounded-xl border border-line bg-white p-1.5`}
+        className={`inline-flex ${dims} shrink-0 items-center justify-center p-1`}
       >
         <img src={logo} alt={`Logo de ${name}`} className="max-h-full max-w-full object-contain" />
       </span>

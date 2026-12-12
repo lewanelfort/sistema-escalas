@@ -714,7 +714,7 @@ export function PdfEditor({
                 <img
                   src={identity.logoDataUrl ?? logoIasdManila}
                   alt={identity.logoDataUrl ? 'Logo enviada por você' : 'Logo padrão da Igreja Adventista do Sétimo Dia'}
-                  className="h-14 w-auto max-w-[110px] rounded-lg border border-line bg-white object-contain p-1"
+                  className="h-14 w-auto max-w-[110px] object-contain"
                 />
                 {identity.logoDataUrl && (
                   <button
