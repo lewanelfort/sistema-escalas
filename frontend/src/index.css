@@ -192,102 +192,15 @@ body {
     margin: 10mm;
   }
 
-  /* Folha mensal por ministério (PDF da Escala Geral).
-     Uma página por ministério; tabela longa continua na página
-     seguinte com o cabeçalho repetido. */
+  /* A folha usa a página inteira; fundo/adesivos/logo impressos. */
   .folha-mensal {
     break-after: page;
-    color: #2b2118;
-    font-family: var(--font-body);
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    width: auto;
+    min-height: 188mm;
   }
 
   .folha-mensal:last-child {
     break-after: auto;
-  }
-
-  .folha-cabecalho {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    border-bottom: 2px solid #2b2118;
-    padding-bottom: 0.5rem;
-    margin-bottom: 0.6rem;
-  }
-
-  .folha-cor {
-    width: 1.1rem;
-    height: 1.1rem;
-    border-radius: 999px;
-    border: 1px solid #a98f5f;
-    flex-shrink: 0;
-  }
-
-  .folha-cabecalho h1 {
-    font-family: 'Courier New', Courier, ui-monospace, monospace;
-    font-size: 1.35rem;
-    font-weight: 700;
-    line-height: 1.1;
-    margin: 0;
-  }
-
-  .folha-cabecalho p {
-    margin: 0.15rem 0 0;
-    font-size: 0.95rem;
-    color: #5b4a33;
-  }
-
-  .folha-vazia {
-    font-size: 1rem;
-    color: #5b4a33;
-    border: 1px dashed #a98f5f;
-    border-radius: 0.5rem;
-    padding: 1rem;
-    text-align: center;
-  }
-
-  .folha-tabela {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8rem;
-  }
-
-  .folha-tabela th,
-  .folha-tabela td {
-    border: 1px solid #cbb98d;
-    padding: 0.3rem 0.5rem;
-    text-align: left;
-    vertical-align: top;
-  }
-
-  .folha-tabela thead {
-    display: table-header-group;
-  }
-
-  .folha-tabela thead th {
-    background: #f3e8cc;
-    font-family: 'Courier New', Courier, ui-monospace, monospace;
-    font-size: 0.78rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .folha-tabela tbody th {
-    white-space: nowrap;
-    font-weight: 700;
-    background: #fbf5e4;
-  }
-
-  .folha-tabela tbody tr {
-    break-inside: avoid;
-  }
-
-  .folha-hora {
-    display: block;
-    font-weight: 400;
-    font-size: 0.78rem;
-    color: #5b4a33;
   }
 
   .print-card {
@@ -303,4 +216,300 @@ body {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+}
+
+/* ---------- Folha mensal personalizável (PDF, issue #7) ----------
+   Mesmo desenho na pré-visualização e na impressão: largura de A4
+   paisagem, fundo nas margens/cabeçalho e véu claro atrás da tabela
+   para os nomes continuarem legíveis em qualquer fundo. */
+.folha-mensal {
+  --folha-ink: #2b2118;
+  --folha-muted: #5b4a33;
+  --folha-line: #cbb98d;
+  --folha-veil: rgba(255, 252, 240, 0.9);
+  --folha-head-bg: #f3e8cc;
+  --folha-row-bg: #fbf5e4;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 1047px;
+  min-height: 718px;
+  padding: 30px 38px 22px;
+  overflow: hidden;
+  color: var(--folha-ink);
+  font-family: var(--font-body);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.folha-mensal *,
+.folha-mensal *::before,
+.folha-mensal *::after {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.folha-bg-manila {
+  background:
+    radial-gradient(520px 240px at 88% -60px, rgba(242, 194, 48, 0.35), transparent 70%),
+    radial-gradient(rgba(169, 143, 95, 0.16) 1px, transparent 1.4px),
+    linear-gradient(160deg, #fbf5e4, #f0e0ba);
+  background-size: auto, 22px 22px, auto;
+}
+
+.folha-bg-pautado {
+  background:
+    linear-gradient(90deg, transparent 0 64px, rgba(179, 38, 30, 0.4) 64px 66px, transparent 66px),
+    repeating-linear-gradient(180deg, #fffdf4 0 30px, rgba(90, 130, 190, 0.35) 30px 31px);
+}
+
+.folha-bg-noturno {
+  --folha-ink: #f5f7ff;
+  --folha-muted: #b9c1de;
+  --folha-line: #3d4573;
+  --folha-veil: rgba(251, 245, 228, 0.96);
+  background:
+    radial-gradient(560px 260px at 85% -80px, rgba(43, 22, 88, 0.9), transparent 70%),
+    radial-gradient(420px 220px at 0% 110%, rgba(30, 182, 238, 0.28), transparent 70%),
+    linear-gradient(155deg, #141830, #0a0c18);
+}
+
+.folha-bg-ceu {
+  --folha-line: #a9c6e4;
+  --folha-head-bg: #dcecfb;
+  --folha-row-bg: #f2f8ff;
+  background:
+    radial-gradient(300px 130px at 88% 4%, rgba(242, 194, 48, 0.55), transparent 70%),
+    radial-gradient(360px 120px at 12% 0%, rgba(255, 255, 255, 0.85), transparent 70%),
+    radial-gradient(420px 140px at 70% 108%, rgba(255, 255, 255, 0.6), transparent 70%),
+    linear-gradient(165deg, #eaf4ff, #c9e2f8);
+}
+
+.folha-bg-louvor {
+  --folha-line: #c9b8e8;
+  --folha-head-bg: #eadffb;
+  --folha-row-bg: #f7f2ff;
+  background:
+    radial-gradient(480px 240px at 90% -60px, rgba(147, 92, 246, 0.4), transparent 70%),
+    radial-gradient(380px 220px at 0% 110%, rgba(242, 194, 48, 0.3), transparent 70%),
+    linear-gradient(160deg, #f6f0ff, #e2d4fb);
+}
+
+.folha-bg-natureza {
+  --folha-line: #a9c9a4;
+  --folha-head-bg: #dff0da;
+  --folha-row-bg: #f3faf0;
+  background:
+    radial-gradient(420px 220px at 92% -40px, rgba(74, 160, 90, 0.35), transparent 70%),
+    radial-gradient(340px 200px at 0% 112%, rgba(242, 194, 48, 0.28), transparent 70%),
+    linear-gradient(160deg, #f2f9ec, #d7edcb);
+}
+
+.folha-faixa {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 14px;
+}
+
+.folha-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 2px solid var(--folha-ink);
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.folha-identidade {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.folha-logo {
+  height: 82px;
+  max-width: 220px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.folha-igreja {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--folha-muted);
+}
+
+.folha-titulos h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  font-size: 1.95rem;
+  font-weight: 700;
+  line-height: 1.05;
+  margin: 2px 0 0;
+}
+
+.folha-selo {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 3px dashed rgba(255, 252, 240, 0.85);
+  outline: 2px solid rgba(43, 33, 24, 0.25);
+  color: #fffdf4;
+  font-family: var(--font-body);
+  font-size: 1.25rem;
+  font-weight: 800;
+  transform: rotate(-6deg);
+}
+
+.folha-subtitulo {
+  margin: 3px 0 0;
+  font-size: 1.05rem;
+  color: var(--folha-muted);
+}
+
+.folha-adesivos-topo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-top: 4px;
+}
+
+.folha-etiqueta {
+  background: #f2c230;
+  color: #2b2118;
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: 4px;
+  transform: rotate(-1.6deg);
+  box-shadow: 0 3px 8px rgba(43, 33, 24, 0.2);
+}
+
+.folha-carimbo {
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border: 3px solid currentColor;
+  border-radius: 6px;
+  transform: rotate(3.5deg);
+  opacity: 0.85;
+  color: #9c2b1e;
+}
+
+.folha-bg-noturno .folha-carimbo {
+  color: #f2c230;
+}
+
+.folha-vazia {
+  font-size: 1.05rem;
+  color: #5b4a33;
+  background: var(--folha-veil);
+  border: 1.5px dashed #a98f5f;
+  border-radius: 12px;
+  padding: 28px;
+  text-align: center;
+}
+
+.folha-tabela-wrap {
+  background: var(--folha-veil);
+  border: 1px solid var(--folha-line);
+  border-radius: 14px;
+  padding: 10px;
+  box-shadow: 0 8px 22px rgba(43, 33, 24, 0.12);
+}
+
+.folha-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+  color: #2b2118;
+}
+
+.folha-tabela th,
+.folha-tabela td {
+  border: 1px solid var(--folha-line);
+  padding: 5px 9px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.folha-tabela thead {
+  display: table-header-group;
+}
+
+.folha-tabela thead th {
+  background: var(--folha-head-bg);
+  font-family: 'Courier New', Courier, ui-monospace, monospace;
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.folha-tabela tbody th {
+  white-space: nowrap;
+  font-weight: 700;
+  background: var(--folha-row-bg);
+}
+
+.folha-tabela tbody tr {
+  break-inside: avoid;
+}
+
+.folha-hora {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: #5b4a33;
+}
+
+.folha-rodape {
+  margin-top: auto;
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  color: var(--folha-muted);
+}
+
+.folha-icones {
+  display: inline-flex;
+  gap: 12px;
+  min-width: 116px;
+  color: var(--folha-ink);
+  opacity: 0.75;
+}
+
+.folha-rodape-texto {
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.folha-emojis {
+  min-width: 116px;
+  text-align: right;
+  font-size: 1.15rem;
+  letter-spacing: 0.2em;
 }

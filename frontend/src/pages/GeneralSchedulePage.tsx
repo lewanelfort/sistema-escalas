@@ -12,6 +12,18 @@ import {
 } from '../components/ui';
 import type { Ministry, ScheduleEvent } from '../types';
 import {
+  DEFAULT_MODEL,
+  PdfEditor,
+  PdfEmptySheet,
+  PdfSheet,
+  loadPdfIdentity,
+  loadPdfModel,
+  savePdfIdentity,
+  savePdfModel,
+  type PdfIdentity,
+  type PdfMinistryModel,
+} from './pdfSheet';
+import {
   addMonths,
   buildMinistrySheets,
   buildScheduleEvents,
@@ -24,7 +36,6 @@ import {
   monthLabel,
   monthRange,
   todayISO,
-  type MinistrySheet,
   type ScheduleEventInfo,
   type ScheduleItem,
 } from './scheduleUtils';
@@ -51,15 +62,6 @@ function formatDateLabel(iso: string): string {
   const day = d.toLocaleDateString('pt-BR', { day: '2-digit' });
   const month = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
   return `${weekday} · ${day} ${month}`;
-}
-
-/** Data curta da folha mensal, ex.: "dom 14/12". */
-function formatDateSheet(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  const weekday = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
-  const [, m, day] = iso.split('-');
-  return `${weekday} ${day}/${m}`;
 }
 
 function EventCard({ event }: { event: ScheduleEvent }) {
@@ -122,59 +124,6 @@ function EventCard({ event }: { event: ScheduleEvent }) {
   );
 }
 
-/** Folha mensal de um ministério, só aparece na impressão/PDF. */
-function PrintSheet({ sheet, monthText }: { sheet: MinistrySheet; monthText: string }) {
-  return (
-    <section className="folha-mensal">
-      <header className="folha-cabecalho">
-        <span
-          aria-hidden
-          className="folha-cor"
-          style={{ backgroundColor: sheet.ministryColorHex || '#9c2b1e' }}
-        />
-        <div>
-          <h1>{sheet.ministryName}</h1>
-          <p>Escala mensal — {monthText}</p>
-        </div>
-      </header>
-
-      {!sheet.hasAssignments ? (
-        <p className="folha-vazia">
-          Nenhuma escala de {sheet.ministryName} em {monthText}.
-        </p>
-      ) : (
-        <table className="folha-tabela">
-          <thead>
-            <tr>
-              <th scope="col">Data</th>
-              <th scope="col">Culto</th>
-              {sheet.roles.map((role) => (
-                <th key={role} scope="col">
-                  {role}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sheet.rows.map(({ event, cells }) => (
-              <tr key={event.id}>
-                <th scope="row">
-                  {formatDateSheet(event.date)}
-                  {event.time ? <span className="folha-hora">{event.time.split(' – ')[0]}</span> : null}
-                </th>
-                <td>{event.title}</td>
-                {cells.map((names, i) => (
-                  <td key={sheet.roles[i]}>{names.length > 0 ? names.join(', ') : '—'}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
-}
-
 export default function GeneralSchedulePage() {
   const now = new Date();
   const today = todayISO(now);
@@ -190,6 +139,11 @@ export default function GeneralSchedulePage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [pdfOpen, setPdfOpen] = useState(false);
   const [pdfChoice, setPdfChoice] = useState<string>('all');
+  const [pdfEditorOpen, setPdfEditorOpen] = useState(false);
+  // Personalização da folha (issue #7, fase 1): identidade compartilhada
+  // e visual por ministério, guardados neste aparelho (localStorage).
+  const [pdfIdentity, setPdfIdentity] = useState<PdfIdentity>(() => loadPdfIdentity());
+  const [pdfModels, setPdfModels] = useState<Record<number, PdfMinistryModel>>({});
   // O que a impressão (botão ou Ctrl+P) gera. Padrão: todos os ministérios.
   const [printSelection, setPrintSelection] = useState<'all' | number>('all');
   // Mês para o qual a seleção automática de dia já foi feita.
@@ -260,6 +214,20 @@ export default function GeneralSchedulePage() {
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [ministries, events]);
 
+  useEffect(() => {
+    setPdfModels((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const m of knownMinistries) {
+        if (!(m.id in next)) {
+          next[m.id] = loadPdfModel(m.id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [knownMinistries]);
+
   const eventsByDate = useMemo(() => groupEventsByDate(events), [events]);
   const cells = useMemo(() => calendarCells(month.year, month.month), [month]);
   const monthText = monthLabel(month.year, month.month);
@@ -291,11 +259,32 @@ export default function GeneralSchedulePage() {
     setDetailMode('dia');
   }
 
-  function handleGeneratePdf() {
-    setPrintSelection(pdfChoice === 'all' ? 'all' : Number(pdfChoice));
+  const editorSelection: 'all' | number = pdfChoice === 'all' ? 'all' : Number(pdfChoice);
+  const editorSheets = useMemo(
+    () => buildMinistrySheets(events, knownMinistries, editorSelection),
+    [events, knownMinistries, editorSelection],
+  );
+
+  function handleOpenPdfEditor() {
+    setPrintSelection(editorSelection);
     setPdfOpen(false);
+    setPdfEditorOpen(true);
+  }
+
+  function handlePrintPdf() {
+    setPrintSelection(editorSelection);
     // Espera a área de impressão renderizar com a escolha nova.
     window.setTimeout(() => window.print(), 80);
+  }
+
+  function handlePdfIdentityChange(identity: PdfIdentity): boolean {
+    setPdfIdentity(identity);
+    return savePdfIdentity(identity);
+  }
+
+  function handlePdfModelChange(ministryId: number, model: PdfMinistryModel) {
+    setPdfModels((prev) => ({ ...prev, [ministryId]: model }));
+    savePdfModel(ministryId, model);
   }
 
   const isCurrentMonth = month.year === now.getFullYear() && month.month === now.getMonth();
@@ -578,35 +567,52 @@ export default function GeneralSchedulePage() {
             </Field>
             <p className="text-xs text-faint">
               Em “Todos os ministérios”, ministério sem nenhuma escala no mês é pulado. A impressão abre na
-              janela do navegador: escolha “Salvar como PDF”.
+              janela do navegador: escolha “Salvar como PDF”. Antes disso dá para escolher fundo, colagens e a logo da igreja, vendo a folha como ela vai sair.
             </p>
             <div className="flex flex-wrap justify-end gap-3">
               <button onClick={() => setPdfOpen(false)} className={ghostButton}>
                 Cancelar
               </button>
-              <button onClick={handleGeneratePdf} className={primaryButton}>
+              <button onClick={handleOpenPdfEditor} className={primaryButton}>
                 <Download size={16} aria-hidden />
-                Gerar PDF
+                Personalizar e pré-visualizar
               </button>
             </div>
           </div>
         </Modal>
       )}
 
+      {pdfEditorOpen && (
+        <PdfEditor
+          sheets={editorSheets}
+          monthText={monthText}
+          identity={pdfIdentity}
+          models={pdfModels}
+          onIdentityChange={handlePdfIdentityChange}
+          onModelChange={handlePdfModelChange}
+          onBack={() => {
+            setPdfEditorOpen(false);
+            setPdfOpen(true);
+          }}
+          onClose={() => setPdfEditorOpen(false)}
+          onPrint={handlePrintPdf}
+        />
+      )}
+
       {/* ---------- Área de impressão (só no PDF) ---------- */}
       <div className="hidden print:block" aria-hidden>
         {sheets.length === 0 ? (
-          <section className="folha-mensal">
-            <header className="folha-cabecalho">
-              <div>
-                <h1>Escala mensal</h1>
-                <p>{monthText}</p>
-              </div>
-            </header>
-            <p className="folha-vazia">Nenhuma escala registrada em {monthText}.</p>
-          </section>
+          <PdfEmptySheet monthText={monthText} identity={pdfIdentity} />
         ) : (
-          sheets.map((sheet) => <PrintSheet key={sheet.ministryId} sheet={sheet} monthText={monthText} />)
+          sheets.map((sheet) => (
+            <PdfSheet
+              key={sheet.ministryId}
+              sheet={sheet}
+              monthText={monthText}
+              model={pdfModels[sheet.ministryId] ?? DEFAULT_MODEL}
+              identity={pdfIdentity}
+            />
+          ))
         )}
       </div>
     </>
