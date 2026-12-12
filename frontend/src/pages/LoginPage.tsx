@@ -195,7 +195,7 @@ export default function LoginPage() {
               <div className="mt-7 space-y-4">
                 <div
                   ref={googleButtonRef}
-                  className="flex min-h-[44px] items-center justify-center"
+                  className="google-btn mx-auto flex h-[44px] w-[320px] max-w-full items-center justify-center overflow-hidden rounded-full"
                   aria-label="Continuar com Google"
                 />
                 <div className="flex items-center gap-3" aria-hidden>
