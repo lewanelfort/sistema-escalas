@@ -1,9 +1,10 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db, require_admin
+from app.api.deps import get_current_user, get_db, require_admin, role_value
 from app.models import Ministry, User
 from app.schemas.schemas import MinistryCreate, MinistryOut, MinistryUpdate
 
@@ -19,10 +20,15 @@ def _get_ministry_or_404(db: Session, ministry_id: int) -> Ministry:
 
 @router.get("", response_model=List[MinistryOut])
 def list_ministries(
+    include_inactive: bool = Query(False),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    return db.query(Ministry).order_by(Ministry.name).all()
+    """Ativos para todo mundo; catálogo completo (com inativos) só admin."""
+    query = db.query(Ministry)
+    if not (include_inactive and role_value(current_user) == "ADMIN"):
+        query = query.filter(Ministry.is_active.is_(True))
+    return query.order_by(Ministry.is_coordinator.desc(), Ministry.name).all()
 
 
 @router.get("/{ministry_id}", response_model=MinistryOut)
@@ -41,8 +47,17 @@ def create_ministry(
     _: User = Depends(require_admin),
 ):
     ministry = Ministry(**payload.model_dump())
+    if not ministry.color_hex:
+        ministry.color_hex = "#6B7280"
     db.add(ministry)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Já existe um ministério com esse nome.",
+        )
     db.refresh(ministry)
     return ministry
 
@@ -57,7 +72,14 @@ def update_ministry(
     ministry = _get_ministry_or_404(db, ministry_id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(ministry, field, value)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Já existe um ministério com esse nome.",
+        )
     db.refresh(ministry)
     return ministry
 

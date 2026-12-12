@@ -64,6 +64,31 @@ def _migrate_existing_tables() -> None:
                         "DROP NOT NULL"
                     )
                 )
+        if "ministries" in tables:
+            # Catálogo oficial IASD (issue #8): slug estável, papel
+            # coordenador (Escola Sabatina) e logo oficial opcional.
+            columns = {c["name"] for c in inspector.get_columns("ministries")}
+            if "slug" not in columns:
+                conn.execute(
+                    text("ALTER TABLE ministries ADD COLUMN slug VARCHAR(80)")
+                )
+            if "is_coordinator" not in columns:
+                conn.execute(
+                    text(
+                        "ALTER TABLE ministries ADD COLUMN is_coordinator "
+                        "BOOLEAN NOT NULL DEFAULT false"
+                    )
+                )
+            if "logo_data_url" not in columns:
+                conn.execute(
+                    text("ALTER TABLE ministries ADD COLUMN logo_data_url TEXT")
+                )
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_ministries_slug "
+                    "ON ministries (slug)"
+                )
+            )
         if "volunteers" in tables and engine.dialect.name == "postgresql":
             # Telefone virou opcional: bancos criados antes têm NOT NULL.
             conn.execute(

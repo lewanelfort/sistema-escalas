@@ -3,7 +3,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_president_or_admin, role_value
+from app.api.deps import can_manage_ministry, get_db, require_president_or_admin
 from app.models import Assignment, Ministry, MinistryVolunteer, ServiceEvent, User, Volunteer
 from app.schemas.schemas import AssignmentCreate, AssignmentOut
 
@@ -51,11 +51,19 @@ def create_assignment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_president_or_admin),
 ):
-    # 1. Silo do presidente
-    if role_value(current_user) == "PRESIDENT" and payload.ministry_id != current_user.ministry_id:
+    # 1. Silo do presidente (coordenador da Escola Sabatina escala qualquer um)
+    if not can_manage_ministry(db, current_user, payload.ministry_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Presidentes só podem criar escalas no seu próprio ministério.",
+        )
+    ministry = db.query(Ministry).filter(Ministry.id == payload.ministry_id).first()
+    if ministry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ministério não encontrado.")
+    if not ministry.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este ministério está inativo. Ative-o antes de montar a escala.",
         )
 
     # 2. Voluntário deve estar vinculado ao ministério
@@ -160,8 +168,8 @@ def delete_assignment(
     if assignment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Escala não encontrada.")
 
-    # Silo: presidente só remove escalas do seu ministério
-    if role_value(current_user) == "PRESIDENT" and assignment.ministry_id != current_user.ministry_id:
+    # Silo: presidente só remove escalas do seu ministério (coordenador, qualquer um)
+    if not can_manage_ministry(db, current_user, assignment.ministry_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Presidentes só podem remover escalas do seu próprio ministério.",

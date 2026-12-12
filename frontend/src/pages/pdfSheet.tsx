@@ -15,6 +15,7 @@ import {
 import { ghostButton, inputClass, primaryButton, secondaryButton } from '../components/ui';
 import type { MinistrySheet } from './scheduleUtils';
 import { logoIasdManila, logoIasdNoturno } from '../assets/logoIasd';
+import { ministryLogos } from '../assets/ministryLogos';
 
 /*
  * Fase 1 da issue #7 — PDF mensal personalizável.
@@ -69,7 +70,7 @@ export const PDF_BACKGROUNDS: { id: PdfBackground; label: string; hint: string }
   { id: 'pautado', label: 'Papel pautado', hint: 'Linhas de caderno e margem' },
   { id: 'noturno', label: 'Noturno suave', hint: 'Azul-marinho nas bordas, tabela clara' },
   { id: 'ceu', label: 'Céu / Advento', hint: 'Azul suave com luz' },
-  { id: 'louvor', label: 'Louvor', hint: 'Violeta suave' },
+  { id: 'louvor', label: 'Música', hint: 'Violeta suave' },
   { id: 'natureza', label: 'Natureza', hint: 'Verde suave' },
 ];
 
@@ -270,11 +271,21 @@ export function PdfSheet({
           <div className="folha-titulos">
             {identity.localName.trim() && <p className="folha-igreja">{identity.localName.trim()}</p>}
             <h1>
-              {stickers.selo && (
-                <span aria-hidden className="folha-selo" style={{ backgroundColor: color }}>
-                  {sheet.ministryName.trim().charAt(0).toUpperCase() || '•'}
-                </span>
-              )}
+              {stickers.selo &&
+                (() => {
+                  const ministryLogo =
+                    sheet.ministryLogoDataUrl ??
+                    (sheet.ministrySlug ? ministryLogos[sheet.ministrySlug] : undefined);
+                  return ministryLogo ? (
+                    <span aria-hidden className="folha-selo-logo">
+                      <img src={ministryLogo} alt="" />
+                    </span>
+                  ) : (
+                    <span aria-hidden className="folha-selo" style={{ backgroundColor: color }}>
+                      {sheet.ministryName.trim().charAt(0).toUpperCase() || '•'}
+                    </span>
+                  );
+                })()}
               {sheet.ministryName}
             </h1>
             <p className="folha-subtitulo">Escala mensal — {monthText}</p>

@@ -6,7 +6,8 @@ from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
-from app.models import Assignment, Ministry, ServiceEvent, User, Volunteer
+from app.models import Assignment, Ministry, ProgramPart, ServiceEvent, User, Volunteer
+from app.api.routes.program_parts import to_out as program_part_out
 from app.schemas.schemas import ScheduleEventOut, ScheduleItemOut, ScheduleOut
 
 router = APIRouter(prefix="/api/schedule", tags=["schedule"])
@@ -25,6 +26,8 @@ def general_schedule(
         .join(ServiceEvent, ServiceEvent.id == Assignment.service_id)
         .join(Ministry, Ministry.id == Assignment.ministry_id)
         .join(Volunteer, Volunteer.id == Assignment.volunteer_id)
+        # Ministério inativo some da escala pública.
+        .filter(Ministry.is_active.is_(True))
     )
     if start_date is not None:
         query = query.filter(ServiceEvent.service_date >= start_date)
@@ -94,4 +97,20 @@ def general_schedule(
         )
         for s, has_assignments in event_rows
     ]
-    return ScheduleOut(items=items, events=events)
+    # Programa da Escola Sabatina dos eventos do período.
+    parts_query = (
+        db.query(ProgramPart)
+        .join(ServiceEvent, ServiceEvent.id == ProgramPart.service_id)
+    )
+    if start_date is not None:
+        parts_query = parts_query.filter(ServiceEvent.service_date >= start_date)
+    if end_date is not None:
+        parts_query = parts_query.filter(ServiceEvent.service_date <= end_date)
+    part_rows = parts_query.order_by(
+        ServiceEvent.service_date,
+        ServiceEvent.start_time,
+        ProgramPart.sort_order,
+        ProgramPart.id,
+    ).all()
+    program_parts = [program_part_out(db, part) for part in part_rows]
+    return ScheduleOut(items=items, events=events, program_parts=program_parts)

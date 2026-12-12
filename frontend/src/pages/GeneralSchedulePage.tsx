@@ -43,6 +43,7 @@ import {
 interface ScheduleResponse {
   items: ScheduleItem[];
   events?: ScheduleEventInfo[];
+  program_parts?: import('../types').ProgramPart[];
 }
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -90,7 +91,33 @@ function EventCard({ event }: { event: ScheduleEvent }) {
       </header>
 
       <div className="space-y-4 px-5 py-4">
-        {empty ? (
+        {(event.program_parts?.length ?? 0) > 0 && (
+          <section aria-label="Programa da Escola Sabatina">
+            <h4 className="inline-flex items-center gap-2 rounded-full bg-label px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-on-label">
+              Programa da Escola Sabatina
+            </h4>
+            <ol className="mt-2.5 space-y-1.5">
+              {event.program_parts!.map((part, index) => (
+                <li key={part.id} className="flex items-start gap-2 rounded-xl bg-surface-2/60 px-3 py-2 text-sm">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-label text-[11px] font-bold text-on-label">
+                    {index + 1}
+                  </span>
+                  <span>
+                    <span className="font-bold text-ink">{part.name}</span>
+                    {(part.ministry_name || part.volunteer_name) && (
+                      <span className="text-muted">
+                        {' — '}
+                        {[part.ministry_name, part.volunteer_name].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                    {part.notes && <span className="block text-xs text-faint">{part.notes}</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {empty && (event.program_parts?.length ?? 0) === 0 ? (
           <p className="rounded-xl bg-warn-soft px-3 py-2.5 text-sm font-medium text-warn-ink">
             Ninguém escalado ainda neste culto.
           </p>
@@ -169,7 +196,7 @@ export default function GeneralSchedulePage() {
         if (cancelled) return;
         const items = Array.isArray(res.data?.items) ? res.data.items : [];
         const infos = Array.isArray(res.data?.events) ? res.data.events : [];
-        const loaded = buildScheduleEvents(items, infos);
+        const loaded = buildScheduleEvents(items, infos, Array.isArray(res.data?.program_parts) ? res.data.program_parts : []);
         setEvents(loaded);
 
         // Dia padrão ao abrir/trocar de mês: hoje, se estiver no mês;
@@ -233,7 +260,7 @@ export default function GeneralSchedulePage() {
   const monthText = monthLabel(month.year, month.month);
 
   const detailEvents = useMemo(() => {
-    const filtered = filterEvents(events, ministryId, search);
+    const filtered = filterEvents(events, ministryId, search, knownMinistries.find((m) => m.is_coordinator)?.id ?? null);
     return detailMode === 'dia' ? filtered.filter((e) => e.date === selectedDate) : filtered;
   }, [events, ministryId, search, detailMode, selectedDate]);
 

@@ -3,9 +3,12 @@ export type AdminRole = 'ADMIN' | 'PRESIDENT' | 'VOLUNTEER';
 export interface MinistryOut {
   id: number;
   name: string;
+  slug: string | null;
   description: string | null;
   color_hex: string | null;
   is_active: boolean;
+  is_coordinator: boolean;
+  logo_data_url: string | null;
 }
 
 export interface MinistryPayload {
@@ -13,6 +16,8 @@ export interface MinistryPayload {
   description?: string | null;
   color_hex?: string | null;
   is_active?: boolean;
+  is_coordinator?: boolean;
+  logo_data_url?: string | null;
 }
 
 export interface UserOut {

@@ -62,6 +62,18 @@ nome de quem serve em cada célula (traço onde não há ninguém daquele
 ministério). Escolhendo todos os ministérios, quem não tem nenhuma
 escala no mês é pulado.
 
+## Ministérios e Escola Sabatina
+
+Os ministérios oficiais da IASD já vêm pré-cadastrados com descrição,
+cor e logo oficial (baixadas de
+https://downloads.adventistas.org/pt/kits/logotipos/); o admin ativa
+os que a igreja tem e pode subir a logo de qualquer um. A **Escola
+Sabatina** é o ministério coordenador: o presidente dela escala
+voluntários de qualquer ministério ativo e monta o programa de sábado
+(partes ordenadas com ministério/voluntário responsável), que aparece
+na Escala Geral e na folha mensal dela. Os demais presidentes montam
+só a escala do próprio ministério.
+
 ## Como rodar (Docker)
 
 Pré-requisito: Docker com Compose.
@@ -81,7 +93,7 @@ O `.env` guarda as credenciais locais (banco, chave JWT e usuário
 admin do seed) e **não** é versionado — o `.env.example` traz só os
 nomes das variáveis com valores fictícios. Na primeira subida as
 tabelas são criadas sozinhas e o seed cria o usuário admin definido no
-`.env` e os ministérios base (Louvor, Mídia e Recepção). Voluntários e
+`.env` e os ministérios base (Ministério da Música, Mídia e Recepção). Voluntários e
 cultos de exemplo só entram com `SEED_DEMO=true`, para demonstração
 local; em produção o padrão é `false`, sem dados fictícios. Reiniciar
 não duplica nada nem sobrescreve senha já trocada pela tela

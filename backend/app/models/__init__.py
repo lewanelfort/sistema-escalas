@@ -53,11 +53,24 @@ class Ministry(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    # Chave estável do catálogo oficial IASD (ex.: "escola-sabatina").
+    # Nulo para ministério criado à mão fora do catálogo.
+    slug: Mapped[str | None] = mapped_column(
+        String(80), unique=True, index=True, nullable=True
+    )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     color_hex: Mapped[str] = mapped_column(String(7), nullable=False, default="#6B7280")
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    # Escola Sabatina: o presidente coordena o programa de sábado e pode
+    # escalar voluntários/ministérios além do próprio ministério.
+    is_coordinator: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Logo oficial do ministério, subida pelo admin (data URL comprimida
+    # no cliente, com teto de tamanho validado no schema).
+    logo_data_url: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     users: Mapped[list["User"]] = relationship(back_populates="ministry")
     volunteer_links: Mapped[list["MinistryVolunteer"]] = relationship(
@@ -101,6 +114,11 @@ class User(Base):
     @property
     def has_google(self) -> bool:
         return self.google_sub is not None
+
+    @property
+    def ministry_is_coordinator(self) -> bool:
+        """Presidente da Escola Sabatina coordena além do próprio ministério."""
+        return bool(self.ministry and self.ministry.is_coordinator)
 
 
 class Volunteer(Base):
@@ -197,6 +215,41 @@ class Assignment(Base):
     creator: Mapped[User] = relationship()
 
 
+class ProgramPart(Base):
+    """Parte do programa da Escola Sabatina num evento (ex.: Abertura).
+
+    Quem responde pela parte pode ser um voluntário, um ministério
+    inteiro, ou os dois (ministério responsável + pessoa à frente).
+    Só admin e presidente coordenador montam o programa.
+    """
+
+    __tablename__ = "program_parts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    service_id: Mapped[int] = mapped_column(
+        ForeignKey("service_events.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    volunteer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("volunteers.id", ondelete="SET NULL"), nullable=True
+    )
+    ministry_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ministries.id", ondelete="SET NULL"), nullable=True
+    )
+    notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+
+    service: Mapped[ServiceEvent] = relationship()
+    volunteer: Mapped[Volunteer | None] = relationship()
+    ministry: Mapped[Ministry | None] = relationship()
+    creator: Mapped[User] = relationship()
+
+
 __all__ = [
     "UserRole",
     "UserStatus",
@@ -206,4 +259,5 @@ __all__ = [
     "MinistryVolunteer",
     "ServiceEvent",
     "Assignment",
+    "ProgramPart",
 ]

@@ -64,3 +64,40 @@ def require_president_or_admin(current_user: User = Depends(get_current_user)) -
             detail="Acesso restrito a administradores e presidentes de ministério.",
         )
     return current_user
+
+
+def is_coordinator_president(db: Session, user: User) -> bool:
+    """Presidente de ministério coordenador (Escola Sabatina)."""
+    if role_value(user) != "PRESIDENT" or user.ministry_id is None:
+        return False
+    from app.models import Ministry
+
+    ministry = db.query(Ministry).filter(Ministry.id == user.ministry_id).first()
+    return bool(ministry and ministry.is_coordinator and ministry.is_active)
+
+
+def can_manage_ministry(db: Session, user: User, ministry_id: int) -> bool:
+    """Admin tudo; coordenador qualquer ministério; presidente só o seu."""
+    role = role_value(user)
+    if role == "ADMIN":
+        return True
+    if role != "PRESIDENT":
+        return False
+    if user.ministry_id == ministry_id:
+        return True
+    return is_coordinator_president(db, user)
+
+
+def require_coordinator_or_admin(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """Programa da Escola Sabatina: só admin e presidente coordenador."""
+    if role_value(current_user) == "ADMIN":
+        return current_user
+    if is_coordinator_president(db, current_user):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Só o administrador e o presidente da Escola Sabatina montam o programa.",
+    )

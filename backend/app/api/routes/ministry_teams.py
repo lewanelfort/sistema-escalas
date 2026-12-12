@@ -4,19 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db, role_value
+from app.api.deps import can_manage_ministry, get_current_user, get_db
 from app.models import Ministry, MinistryVolunteer, User, Volunteer
 from app.schemas.schemas import MinistryVolunteerOut
 
 router = APIRouter(prefix="/api/ministries", tags=["ministry-teams"])
 
 
-def _check_ministry_access(current_user: User, ministry_id: int) -> None:
-    """ADMIN acessa qualquer ministério; PRESIDENT apenas o seu próprio (silo)."""
-    role = role_value(current_user)
-    if role == "ADMIN":
-        return
-    if role == "PRESIDENT" and current_user.ministry_id == ministry_id:
+def _check_ministry_access(db: Session, current_user: User, ministry_id: int) -> None:
+    """Admin e coordenador (Escola Sabatina): qualquer ministério.
+    Presidente comum: apenas o seu próprio (silo)."""
+    if can_manage_ministry(db, current_user, ministry_id):
         return
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
@@ -33,8 +31,9 @@ def _ensure_ministry_exists(db: Session, ministry_id: int) -> None:
 def list_ministry_volunteers(
     ministry_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
+    _check_ministry_access(db, current_user, ministry_id)
     _ensure_ministry_exists(db, ministry_id)
     return (
         db.query(MinistryVolunteer)
@@ -56,7 +55,7 @@ def link_volunteer(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _check_ministry_access(current_user, ministry_id)
+    _check_ministry_access(db, current_user, ministry_id)
     _ensure_ministry_exists(db, ministry_id)
     if db.query(Volunteer).filter(Volunteer.id == volunteer_id).first() is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Voluntário não encontrado no diretório.")
@@ -87,7 +86,7 @@ def unlink_volunteer(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _check_ministry_access(current_user, ministry_id)
+    _check_ministry_access(db, current_user, ministry_id)
     link = (
         db.query(MinistryVolunteer)
         .filter(MinistryVolunteer.ministry_id == ministry_id, MinistryVolunteer.volunteer_id == volunteer_id)

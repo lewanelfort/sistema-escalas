@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import SessionLocal
+from app.core.ministry_catalog import MINISTRY_CATALOG
 from app.core.security import hash_password
 from app.models import (
     Ministry,
@@ -36,14 +37,14 @@ logger = logging.getLogger(__name__)  # Apenas para ambiente academico; altere d
 
 
 MINISTRIES = [
-    {"name": "Louvor", "description": "Ministério de música e adoração", "color_hex": "#7C3AED"},
+    {"name": "Ministério da Música", "description": "Cuida do louvor e da música dos cultos e programações, incluindo equipes de louvor, corais e instrumentistas.", "color_hex": "#7C3AED"},
     {"name": "Mídia", "description": "Ministério de som, imagem e transmissão", "color_hex": "#0EA5E9"},
     {"name": "Recepção", "description": "Ministério de acolhimento dos visitantes", "color_hex": "#10B981"},
 ]
 
 # Nomes sem acento usados por versões antigas do seed: se já existirem no
 # banco, são reaproveitados (e ganham o acento) em vez de duplicar.
-LEGACY_MINISTRY_NAMES = {"Mídia": "Midia", "Recepção": "Recepcao"}
+LEGACY_MINISTRY_NAMES = {"Ministério da Música": "Louvor", "Mídia": "Midia", "Recepção": "Recepcao"}
 
 VOLUNTEERS = [
     {
@@ -74,7 +75,7 @@ VOLUNTEERS = [
 
 # Indices dos voluntarios (na lista VOLUNTEERS) vinculados a cada ministerio.
 MINISTRY_LINKS = {
-    "Louvor": [0, 1],
+    "Ministério da Música": [0, 1],
     "Mídia": [1, 2],
     "Recepção": [2, 3],
 }
@@ -131,7 +132,97 @@ def _seed_ministries(db: Session) -> dict[str, Ministry]:
             db.add(ministry)
         result[data["name"]] = ministry
     db.flush()
+    _seed_ministry_catalog(db)
+    # O catálogo pode ter renomeado/mesclado registros (Louvor ->
+    # Ministério da Música): relê os base para devolver os ids certos.
+    for data in MINISTRIES:
+        ministry = db.scalar(select(Ministry).where(Ministry.name == data["name"]))
+        if ministry is not None:
+            result[data["name"]] = ministry
     return result
+
+
+def _merge_legacy_louvor(db: Session) -> None:
+    """Louvor antigo + Ministério da Música do catálogo = um só.
+
+    Se os dois existirem, move presidente, voluntários, escalas e
+    partes do programa do duplicado para o registro antigo (que será
+    renomeado), sem perder dados, e apaga o duplicado.
+    """
+    from app.models import Assignment, ProgramPart
+
+    legacy = db.scalar(select(Ministry).where(Ministry.name == "Louvor"))
+    catalog = db.scalar(
+        select(Ministry).where(Ministry.name == "Ministério da Música")
+    )
+    if legacy is None or catalog is None or legacy.id == catalog.id:
+        return
+    for user in db.scalars(select(User).where(User.ministry_id == catalog.id)):
+        user.ministry_id = legacy.id
+    for link in db.scalars(
+        select(MinistryVolunteer).where(MinistryVolunteer.ministry_id == catalog.id)
+    ):
+        exists = db.scalar(
+            select(MinistryVolunteer.id).where(
+                MinistryVolunteer.ministry_id == legacy.id,
+                MinistryVolunteer.volunteer_id == link.volunteer_id,
+            )
+        )
+        if exists is None:
+            link.ministry_id = legacy.id
+        else:
+            db.delete(link)
+    for assignment in db.scalars(
+        select(Assignment).where(Assignment.ministry_id == catalog.id)
+    ):
+        duplicate = db.scalar(
+            select(Assignment.id).where(
+                Assignment.service_id == assignment.service_id,
+                Assignment.ministry_id == legacy.id,
+                Assignment.volunteer_id == assignment.volunteer_id,
+                Assignment.role_name == assignment.role_name,
+            )
+        )
+        if duplicate is None:
+            assignment.ministry_id = legacy.id
+        else:
+            db.delete(assignment)
+    for part in db.scalars(
+        select(ProgramPart).where(ProgramPart.ministry_id == catalog.id)
+    ):
+        part.ministry_id = legacy.id
+    db.flush()
+    db.delete(catalog)
+    db.flush()
+
+
+def _seed_ministry_catalog(db: Session) -> None:
+    """Catálogo oficial IASD, idempotente e sem apagar nada.
+
+    Ministério que já existe (pelo slug ou pelo nome) é preservado:
+    nome, cor, ativo/inativo e logo ficam como o admin deixou; só
+    ganha slug, descrição (se vazia) e o papel coordenador. Os novos
+    nascem como o catálogo manda (inativos, exceto Escola Sabatina).
+    """
+    _merge_legacy_louvor(db)
+    for data in MINISTRY_CATALOG:
+        ministry = db.scalar(select(Ministry).where(Ministry.slug == data["slug"]))
+        if ministry is None:
+            ministry = db.scalar(select(Ministry).where(Ministry.name == data["name"]))
+        if ministry is None and data["slug"] == "ministerio-da-musica":
+            ministry = db.scalar(select(Ministry).where(Ministry.name == "Louvor"))
+            if ministry is not None:
+                ministry.name = data["name"]
+                ministry.is_active = True
+        if ministry is None:
+            db.add(Ministry(**data))
+            continue
+        ministry.slug = data["slug"]
+        if not ministry.description:
+            ministry.description = data["description"]
+        if data["is_coordinator"]:
+            ministry.is_coordinator = True
+    db.flush()
 
 
 def _seed_volunteers(db: Session) -> list[Volunteer]:
@@ -171,11 +262,11 @@ def _seed_president(db: Session, ministries: dict[str, Ministry]) -> None:
     if exists is None:
         db.add(
             User(
-                name="Presidente do Louvor",
+                name="Presidente da Música",
                 email=PRESIDENT_EMAIL,
                 hashed_password=hash_password(PRESIDENT_PASSWORD),
                 role=UserRole.PRESIDENT,
-                ministry_id=ministries["Louvor"].id,
+                ministry_id=ministries["Ministério da Música"].id,
                 is_active=True,
             )
         )

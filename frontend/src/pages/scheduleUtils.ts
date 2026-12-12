@@ -1,4 +1,4 @@
-import type { Ministry, MinistryGroup, ScheduleEvent } from '../types';
+import type { Ministry, MinistryGroup, ProgramPart, ScheduleEvent } from '../types';
 
 /*
  * Lógica pura da Escala Geral (calendário do mês, detalhe por dia e
@@ -45,6 +45,7 @@ function timeRange(start: string, end?: string | null): string {
 export function buildScheduleEvents(
   items: ScheduleItem[],
   eventInfos: ScheduleEventInfo[] = [],
+  programParts: ProgramPart[] = [],
 ): ScheduleEvent[] {
   const eventMap = new Map<number, ScheduleEvent>();
 
@@ -55,7 +56,13 @@ export function buildScheduleEvents(
       date: info.service_date,
       time: timeRange(info.start_time, info.end_time),
       ministries: [],
+      program_parts: [],
     });
+  }
+
+  for (const part of programParts) {
+    const event = eventMap.get(part.service_id);
+    if (event) (event.program_parts ??= []).push(part);
   }
 
   for (const item of items) {
@@ -67,6 +74,7 @@ export function buildScheduleEvents(
         date: item.service_date,
         time: timeRange(item.start_time, item.end_time),
         ministries: [],
+        program_parts: programParts.filter((part) => part.service_id === item.service_id),
       };
       eventMap.set(item.service_id, event);
     }
@@ -124,6 +132,7 @@ export function filterEvents(
   events: ScheduleEvent[],
   ministryId: string,
   search: string,
+  coordinatorId?: number | null,
 ): ScheduleEvent[] {
   const term = search.trim().toLowerCase();
   return events
@@ -142,10 +151,22 @@ export function filterEvents(
             .filter((r) => r.volunteers.length > 0),
         }))
         .filter((m) => m.roles.length > 0);
-      return { ...event, ministries: filteredMinistries };
+      const parts = (event.program_parts ?? []).filter((part) => {
+        if (ministryId && String(part.ministry_id ?? '') !== ministryId) {
+          // Filtro na Escola Sabatina (coordenador) mostra o programa inteiro.
+          if (!coordinatorId || ministryId !== String(coordinatorId)) return false;
+        }
+        if (!term) return true;
+        return (
+          part.name.toLowerCase().includes(term) ||
+          (part.volunteer_name ?? '').toLowerCase().includes(term) ||
+          (part.ministry_name ?? '').toLowerCase().includes(term)
+        );
+      });
+      return { ...event, ministries: filteredMinistries, program_parts: parts };
     })
     .filter((event, index) => {
-      if (event.ministries.length > 0) return true;
+      if (event.ministries.length > 0 || (event.program_parts?.length ?? 0) > 0) return true;
       // Culto vazio só aparece sem busca (busca é por pessoa).
       return !term && isEmptyEvent(events[index]);
     });
@@ -235,6 +256,8 @@ export interface MinistrySheetRow {
 export interface MinistrySheet {
   ministryId: number;
   ministryName: string;
+  ministrySlug?: string | null;
+  ministryLogoDataUrl?: string | null;
   ministryColorHex: string | null;
   roles: string[];
   rows: MinistrySheetRow[];
@@ -261,6 +284,40 @@ export function buildMinistrySheets(
 
   const sheets: MinistrySheet[] = [];
   for (const ministry of chosen) {
+    // Folha da Escola Sabatina (coordenador): as partes do programa
+    // viram as colunas, com ministério/voluntário responsável na célula.
+    if (ministry.is_coordinator) {
+      const partNames: string[] = [];
+      let hasProgram = false;
+      for (const event of events) {
+        for (const part of event.program_parts ?? []) {
+          hasProgram = true;
+          if (!partNames.includes(part.name)) partNames.push(part.name);
+        }
+      }
+      if (hasProgram) {
+        const rows = events.map((event) => {
+          const cells = partNames.map((partName) => {
+            const part = (event.program_parts ?? []).find((x) => x.name === partName);
+            if (!part) return [];
+            const who = [part.ministry_name, part.volunteer_name].filter(Boolean).join(' · ');
+            return who ? [who] : [];
+          });
+          return { event, cells };
+        });
+        sheets.push({
+          ministryId: ministry.id,
+          ministryName: ministry.name,
+          ministrySlug: ministry.slug ?? null,
+          ministryLogoDataUrl: ministry.logo_data_url ?? null,
+          ministryColorHex: ministry.color_hex ?? null,
+          roles: partNames,
+          rows,
+          hasAssignments: true,
+        });
+        continue;
+      }
+    }
     const roles: string[] = [];
     let hasAssignments = false;
     for (const event of events) {
@@ -286,6 +343,8 @@ export function buildMinistrySheets(
     sheets.push({
       ministryId: ministry.id,
       ministryName: ministry.name,
+      ministrySlug: ministry.slug ?? null,
+      ministryLogoDataUrl: ministry.logo_data_url ?? null,
       ministryColorHex: ministry.color_hex ?? null,
       roles,
       rows,

@@ -23,6 +23,8 @@ import {
   whatsappLink,
 } from '../phone';
 import type { MinistryOut } from '../types/admin';
+import { MinistryBadge } from '../components/MinistryBadge';
+import { ProgramTab } from './ProgramTab';
 import type {
   AssignmentOut,
   AssignmentPayload,
@@ -34,12 +36,7 @@ import type {
   VolunteerPayload,
 } from '../types/presidency';
 
-type Tab = 'schedule' | 'team';
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'schedule', label: 'Montar Escala' },
-  { id: 'team', label: 'Equipe do Ministério' },
-];
+type Tab = 'schedule' | 'team' | 'program';
 
 function sortServices(list: ServiceOut[]): ServiceOut[] {
   return [...list].sort((a, b) => `${a.service_date}${a.start_time}`.localeCompare(`${b.service_date}${b.start_time}`));
@@ -655,7 +652,7 @@ export default function PresidencyPage() {
   const [ministries, setMinistries] = useState<MinistryOut[]>([]);
   const [loadingMinistries, setLoadingMinistries] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [adminSelectedId, setAdminSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('schedule');
 
   useEffect(() => {
@@ -663,7 +660,7 @@ export default function PresidencyPage() {
       .get<MinistryOut[]>('/api/ministries')
       .then((res) => {
         setMinistries(res.data);
-        setAdminSelectedId((current) => current ?? res.data[0]?.id ?? null);
+        setSelectedId((current) => current ?? user?.ministry_id ?? res.data[0]?.id ?? null);
       })
       .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar os ministérios.')))
       .finally(() => setLoadingMinistries(false));
@@ -671,9 +668,20 @@ export default function PresidencyPage() {
 
   if (!user) return null;
 
-  // PRESIDENT: fixo no próprio ministério. ADMIN: escolhe via seletor.
-  const ministryId = user.role === 'PRESIDENT' ? user.ministry_id : adminSelectedId;
+  // Presidente comum: fixo no próprio ministério. Admin e presidente
+  // coordenador (Escola Sabatina): escolhem o ministério-alvo.
+  const ownMinistry = ministries.find((m) => m.id === user.ministry_id) ?? null;
+  const isCoordinator = Boolean(user.ministry_is_coordinator || ownMinistry?.is_coordinator);
+  const canChoose = user.role === 'ADMIN' || isCoordinator;
+  const ministryId = canChoose ? (selectedId ?? user.ministry_id) : user.ministry_id;
   const ministry = ministries.find((m) => m.id === ministryId) ?? null;
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'schedule', label: 'Montar Escala' },
+    { id: 'team', label: 'Equipe do Ministério' },
+    ...(user.role === 'ADMIN' || isCoordinator
+      ? [{ id: 'program' as Tab, label: 'Programa da Escola Sabatina' }]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -681,25 +689,38 @@ export default function PresidencyPage() {
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-accent-ink">Arquivo de serviço</p>
           <h1 className="font-display text-3xl font-bold text-ink">Presidência</h1>
-          {user.role === 'PRESIDENT' && ministry && (
+          {user.role === 'PRESIDENT' && ownMinistry && (
             <div className="mt-2 flex items-center gap-2">
-              <span
-                className="h-4 w-4 rounded-full border border-line"
-                style={{ backgroundColor: ministry.color_hex ?? 'var(--accent)' }}
-                aria-hidden
+              <MinistryBadge
+                name={ownMinistry.name}
+                slug={ownMinistry.slug}
+                colorHex={ownMinistry.color_hex}
+                logoDataUrl={ownMinistry.logo_data_url}
+                size="sm"
               />
-              <span className="text-sm font-medium text-ink">{ministry.name}</span>
+              <span className="text-sm font-medium text-ink">{ownMinistry.name}</span>
+              {isCoordinator && (
+                <span className="rounded-full bg-label px-2 py-0.5 text-[11px] font-bold text-on-label">
+                  Coordenador do programa
+                </span>
+              )}
             </div>
           )}
           {user.role === 'ADMIN' && <p className="text-sm text-muted">Gerencie a escala e a equipe de um ministério.</p>}
+          {isCoordinator && (
+            <p className="mt-1 text-sm text-muted">
+              Como coordenador, você escala voluntários de qualquer ministério ativo e monta o programa
+              da Escola Sabatina.
+            </p>
+          )}
         </div>
 
-        {user.role === 'ADMIN' && (
+        {canChoose && (
           <div className="sm:w-72">
             <Field label="Ministério">
               <select
-                value={adminSelectedId ?? ''}
-                onChange={(e) => setAdminSelectedId(e.target.value ? Number(e.target.value) : null)}
+                value={ministryId ?? ''}
+                onChange={(e) => setSelectedId(e.target.value ? Number(e.target.value) : null)}
                 className={inputClass}
                 disabled={loadingMinistries || ministries.length === 0}
               >
@@ -727,7 +748,7 @@ export default function PresidencyPage() {
 
       {ministryId !== null && (
         <>
-          <SegmentedTabs tabs={TABS} active={tab} onChange={setTab} ariaLabel="Seções da presidência" />
+          <SegmentedTabs tabs={tabs} active={tab} onChange={setTab} ariaLabel="Seções da presidência" />
 
           {tab === 'schedule' && (
             <ScheduleTab key={`s-${ministryId}`} ministryId={ministryId} ministryName={ministry?.name ?? 'ministério'} />
@@ -735,6 +756,7 @@ export default function PresidencyPage() {
           {tab === 'team' && (
             <TeamTab key={`t-${ministryId}`} ministryId={ministryId} ministryName={ministry?.name ?? 'ministério'} />
           )}
+          {tab === 'program' && <ProgramTab ministries={ministries} />}
         </>
       )}
     </div>

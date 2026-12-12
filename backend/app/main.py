@@ -13,6 +13,7 @@ from app.api.routes import (
     auth,
     ministries,
     ministry_teams,
+    program_parts,
     schedule,
     services,
     users,
@@ -55,6 +56,7 @@ app.include_router(ministry_teams.router)
 app.include_router(volunteers.router)
 app.include_router(services.router)
 app.include_router(assignments.router)
+app.include_router(program_parts.router)
 app.include_router(schedule.router)
 
 

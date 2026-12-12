@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CalendarDays, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { CalendarDays, ImagePlus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatPhone, maskPhoneInput } from '../phone';
 import {
@@ -16,6 +16,8 @@ import {
   primaryButton,
   secondaryButton,
 } from '../components/ui';
+import { MinistryBadge, hasOfficialLogo } from '../components/MinistryBadge';
+import { processLogoFile } from './pdfSheet';
 import type {
   AdminRole,
   MinistryOut,
@@ -60,7 +62,7 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get<MinistryOut[]>('/api/ministries');
+      const res = await api.get<MinistryOut[]>('/api/ministries', { params: { include_inactive: true } });
       setItems(res.data);
     } catch (err) {
       setError(apiErrorMessage(err, 'Não foi possível carregar os ministérios.'));
@@ -106,10 +108,28 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  async function toggleActive(m: MinistryOut) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.put(`/api/ministries/${m.id}`, { is_active: !m.is_active });
+      setSuccess(m.is_active ? `${m.name} desativado.` : `${m.name} ativado.`);
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Erro ao mudar o status do ministério.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted">{items.length} ministério(s) cadastrado(s).</p>
+        <p className="text-sm text-muted">
+          {items.filter((m) => m.is_active).length} ativo(s) de {items.length} no catálogo. Ative os
+          ministérios que a sua igreja tem; os inativos somem das telas de escala.
+        </p>
         <button
           onClick={() => setEditing('new')}
           className={primaryButton}
@@ -128,12 +148,15 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
             <div key={m.id} className="rounded-2xl border border-line bg-surface shadow-card p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span
-                    className="h-4 w-4 rounded-full border border-line"
-                    style={{ backgroundColor: m.color_hex ?? '#e2e8f0' }}
-                    aria-hidden
-                  />
-                  <h3 className="font-semibold text-ink">{m.name}</h3>
+                  <MinistryBadge name={m.name} slug={m.slug} colorHex={m.color_hex} logoDataUrl={m.logo_data_url} size="sm" />
+                  <div>
+                    <h3 className="font-semibold text-ink">{m.name}</h3>
+                    {m.is_coordinator && (
+                      <span className="mt-0.5 inline-block rounded-full bg-label px-2 py-0.5 text-[11px] font-bold text-on-label">
+                        Coordenador do programa
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -144,7 +167,14 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
                 </span>
               </div>
               <p className="mt-2 line-clamp-3 text-sm text-muted">{m.description || 'Sem descrição.'}</p>
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <button
+                  onClick={() => toggleActive(m)}
+                  disabled={busy}
+                  className="flex min-h-[44px] items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-semibold text-ink hover:bg-surface-2 disabled:opacity-60"
+                >
+                  {m.is_active ? 'Desativar' : 'Ativar'}
+                </button>
                 <button
                   onClick={() => setEditing(m)}
                   className="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm text-muted hover:bg-surface-2"
@@ -199,6 +229,19 @@ function MinistryForm({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [color, setColor] = useState(initial?.color_hex ?? '#4f46e5');
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+  const [isCoordinator, setIsCoordinator] = useState(initial?.is_coordinator ?? false);
+  const [logo, setLogo] = useState<string | null>(initial?.logo_data_url ?? null);
+  const [logoError, setLogoError] = useState<string | null>(null);
+
+  async function handleLogo(file: File | undefined) {
+    if (!file) return;
+    setLogoError(null);
+    try {
+      setLogo(await processLogoFile(file));
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Não foi possível usar essa imagem.');
+    }
+  }
 
   function handle(e: FormEvent) {
     e.preventDefault();
@@ -207,6 +250,8 @@ function MinistryForm({
       description: description.trim() || null,
       color_hex: color,
       is_active: isActive,
+      is_coordinator: isCoordinator,
+      logo_data_url: logo,
     });
   }
 
@@ -232,6 +277,47 @@ function MinistryForm({
             <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
             Ativo
           </label>
+        </div>
+        <label className="flex items-start gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={isCoordinator}
+            onChange={(e) => setIsCoordinator(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            Ministério coordenador (Escola Sabatina)
+            <span className="block text-xs text-muted">
+              O presidente pode escalar voluntários de qualquer ministério ativo e montar o programa do evento.
+            </span>
+          </span>
+        </label>
+        <div className="space-y-2">
+          <span className="text-sm font-semibold text-ink">Logo oficial do ministério</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <MinistryBadge name={name || 'Ministério'} slug={initial?.slug} colorHex={color} logoDataUrl={logo} />
+            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-2">
+              <ImagePlus size={16} aria-hidden /> Subir logo
+              <input
+                type="file"
+                accept="image/png,image/jpeg"
+                className="sr-only"
+                aria-label="Subir logo oficial do ministério"
+                onChange={(e) => void handleLogo(e.target.files?.[0])}
+              />
+            </label>
+            {logo && (
+              <button type="button" onClick={() => setLogo(null)} className="min-h-[44px] rounded-xl px-3 text-sm font-semibold text-muted hover:bg-surface-2">
+                {hasOfficialLogo(initial?.slug) ? 'Voltar à logo oficial embutida' : 'Remover logo'}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-faint">
+            {hasOfficialLogo(initial?.slug)
+              ? 'Este ministério já tem a logo oficial embutida; subir outra é opcional.'
+              : 'Sem logo, o ministério usa o selo do sistema (inicial + cor). PNG transparente fica melhor.'}
+          </p>
+          {logoError && <Banner kind="error" message={logoError} />}
         </div>
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-muted hover:bg-surface-2">
@@ -269,7 +355,7 @@ function UsersTab() {
     setLoading(true);
     setError(null);
     try {
-      const [u, m] = await Promise.all([api.get<UserOut[]>('/api/users'), api.get<MinistryOut[]>('/api/ministries')]);
+      const [u, m] = await Promise.all([api.get<UserOut[]>('/api/users'), api.get<MinistryOut[]>('/api/ministries', { params: { include_inactive: true } })]);
       setUsers(u.data);
       setMinistries(m.data);
     } catch (err) {
@@ -705,7 +791,7 @@ function VolunteersTab() {
     try {
       const [vRes, mRes] = await Promise.all([
         api.get<VolunteerOut[]>('/api/volunteers'),
-        api.get<MinistryOut[]>('/api/ministries'),
+        api.get<MinistryOut[]>('/api/ministries', { params: { include_inactive: true } }),
       ]);
       const vList = vRes.data;
       const mList = mRes.data;

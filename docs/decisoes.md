@@ -140,3 +140,39 @@ Decisões de implementação:
   `APPROVED` e ninguém perde acesso no deploy.
 - Conta só-Google não tem senha local: tentar entrar por senha ou
   trocar senha recebe erro claro em português, em vez de quebrar.
+
+## Ministérios oficiais IASD e Escola Sabatina coordenadora
+
+O sistema nasceu com Louvor (hoje Ministério da Música), Mídia e Recepção, mas a igreja local tem
+departamentos oficiais. O seed agora traz o catálogo da IASD (Escola
+Sabatina, Ministério Pessoal, Mordomia Cristã, Música, Comunicação,
+Diaconato, Ancionato, Jovem, Desbravadores, Aventureiros, Criança,
+Adolescente, Mulher, Família, ASA, Evangelismo, Saúde, Pequenos
+Grupos, Secretaria e Tesouraria), cada um com descrição, cor e slug
+estável. Os do catálogo nascem **inativos** — o admin ativa os da
+igreja dele — exceto a Escola Sabatina. O ministério existente
+"Louvor" é renomeado para Ministério da Música no mesmo registro
+(preservando voluntários, escalas e presidente), sem duplicar; Mídia
+é preservada e a Comunicação oficial entra como departamento próprio. Seed e
+migração são aditivos e idempotentes: reiniciar não duplica nem apaga
+o que o admin editou.
+
+A Escola Sabatina é o programa de sábado de manhã inteiro (estudo da
+Lição em classes por idade, comunhão e missão), dirigido pelo diretor
+com o conselho, envolvendo Música, Recepção, Criança e outros. Por
+isso ela é o **ministério coordenador**: o presidente dela é o único
+(além do admin) que escala voluntários de qualquer ministério ativo e
+monta o **programa do evento** — partes ordenadas (abertura, louvor,
+oração, boas-vindas, informativo/missão, estudo da Lição,
+encerramento) com ministério e/ou voluntário responsável. Presidente
+comum continua no silo do próprio ministério. O programa aparece na
+Escala Geral e vira as colunas da folha mensal da Escola Sabatina.
+
+Logos oficiais dos ministérios foram baixadas da página oficial de
+downloads da IASD (https://downloads.adventistas.org/pt/kits/logotipos/),
+recortadas e otimizadas, embutidas como data URI
+(`frontend/src/assets/ministryLogos.ts`). Ministérios sem logo oficial
+na página (Recepção, Diaconato, Ancionato, Comunicação, Música,
+Secretaria, Tesouraria, ASA e Criança — esta só via Lingo) usam o
+selo do sistema (inicial + cor), e o admin pode subir a logo oficial
+de qualquer ministério na tela de ministérios.

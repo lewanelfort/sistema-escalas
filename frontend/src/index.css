@@ -377,6 +377,26 @@ body {
   transform: rotate(-6deg);
 }
 
+/* Logo oficial do ministério no lugar do selo de inicial. */
+.folha-selo-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  max-width: 150px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(43, 33, 24, 0.18);
+  background: #ffffff;
+  padding: 5px 9px;
+}
+
+.folha-selo-logo img {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+
 .folha-subtitulo {
   margin: 3px 0 0;
   font-size: 1.05rem;

@@ -19,7 +19,10 @@ class LoginRequest(BaseModel):
 class MinistryBrief(ORMBase):
     id: int
     name: str
+    slug: Optional[str] = None
     color_hex: Optional[str] = None
+    is_coordinator: bool = False
+    logo_data_url: Optional[str] = None
 
 
 class UserOut(ORMBase):
@@ -31,6 +34,7 @@ class UserOut(ORMBase):
     is_active: bool
     status: str = "APPROVED"
     has_google: bool = False
+    ministry_is_coordinator: bool = False
 
 
 class AuthConfigOut(BaseModel):
@@ -97,26 +101,53 @@ class UserUpdate(BaseModel):
 
 
 # ---------- Ministries ----------
-class MinistryCreate(BaseModel):
+# Logo oficial subida pelo admin: data URL de imagem comprimida no
+# cliente. Teto generoso para PNG transparente, sem estourar o banco.
+LOGO_MAX_CHARS = 400_000
+
+
+class _LogoValidator:
+    @field_validator("logo_data_url", mode="before")
+    @classmethod
+    def _validate_logo(cls, value):
+        if value is None or value == "":
+            return None
+        if not isinstance(value, str) or not value.startswith(
+            ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
+        ):
+            raise ValueError("A logo precisa ser uma imagem PNG, JPG ou WebP.")
+        if len(value) > LOGO_MAX_CHARS:
+            raise ValueError("A logo ficou grande demais. Use uma imagem menor.")
+        return value
+
+
+class MinistryCreate(_LogoValidator, BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     color_hex: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: bool = True
+    is_coordinator: bool = False
+    logo_data_url: Optional[str] = None
 
 
-class MinistryUpdate(BaseModel):
+class MinistryUpdate(_LogoValidator, BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
     color_hex: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: Optional[bool] = None
+    is_coordinator: Optional[bool] = None
+    logo_data_url: Optional[str] = None
 
 
 class MinistryOut(ORMBase):
     id: int
     name: str
+    slug: Optional[str] = None
     description: Optional[str] = None
     color_hex: Optional[str] = None
     is_active: bool
+    is_coordinator: bool = False
+    logo_data_url: Optional[str] = None
 
 
 # ---------- Volunteers ----------
@@ -249,7 +280,40 @@ class ScheduleEventOut(BaseModel):
     has_assignments: bool
 
 
+class ProgramPartCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    volunteer_id: Optional[int] = None
+    ministry_id: Optional[int] = None
+    notes: Optional[str] = Field(None, max_length=255)
+
+
+class ProgramPartUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    volunteer_id: Optional[int] = None
+    ministry_id: Optional[int] = None
+    notes: Optional[str] = Field(None, max_length=255)
+
+
+class ProgramPartOut(BaseModel):
+    id: int
+    service_id: int
+    name: str
+    sort_order: int
+    volunteer_id: Optional[int] = None
+    volunteer_name: Optional[str] = None
+    ministry_id: Optional[int] = None
+    ministry_name: Optional[str] = None
+    ministry_color_hex: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class ProgramPartReorder(BaseModel):
+    ordered_ids: List[int]
+
+
 class ScheduleOut(BaseModel):
     items: List[ScheduleItemOut]
     # Campo aditivo: clientes antigos ignoram e continuam lendo só `items`.
     events: List[ScheduleEventOut] = []
+    # Partes do programa da Escola Sabatina no período (aditivo).
+    program_parts: List[ProgramPartOut] = []

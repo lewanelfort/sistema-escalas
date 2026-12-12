@@ -9,12 +9,29 @@ export interface User {
   is_active: boolean;
   status?: 'APPROVED' | 'PENDING' | 'REJECTED';
   has_google?: boolean;
+  ministry_is_coordinator?: boolean;
 }
 
 export interface Ministry {
   id: number;
   name: string;
+  slug?: string | null;
   color_hex?: string | null;
+  is_coordinator?: boolean;
+  logo_data_url?: string | null;
+}
+
+export interface ProgramPart {
+  id: number;
+  service_id: number;
+  name: string;
+  sort_order: number;
+  volunteer_id: number | null;
+  volunteer_name: string | null;
+  ministry_id: number | null;
+  ministry_name: string | null;
+  ministry_color_hex: string | null;
+  notes: string | null;
 }
 
 export interface Volunteer {
@@ -40,6 +57,7 @@ export interface ScheduleEvent {
   date: string; // YYYY-MM-DD
   time?: string | null; // HH:MM
   ministries: MinistryGroup[];
+  program_parts?: ProgramPart[];
 }
 
 export interface ScheduleFilters {
