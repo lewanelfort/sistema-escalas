@@ -1,25 +1,143 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, Hourglass } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { inputClass, primaryButton } from '../components/ui';
+import { useTheme } from '../contexts/ThemeContext';
+import { api } from '../api/client';
+import { apiErrorMessage, inputClass, primaryButton, secondaryButton } from '../components/ui';
+import type { User } from '../types';
 
 interface LocationState {
   from?: string;
 }
 
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: { credential: string }) => void;
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: Record<string, string | number>,
+          ) => void;
+        };
+      };
+    };
+  }
+}
+
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
 
   const from = (location.state as LocationState | null)?.from;
+
+  const goAfterLogin = useCallback(
+    (user: User) => {
+      const fallback =
+        user.role === 'ADMIN' ? '/admin' : user.role === 'PRESIDENT' ? '/presidente' : '/escala-geral';
+      navigate(from && from !== '/login' ? from : fallback, { replace: true });
+    },
+    [from, navigate],
+  );
+
+  // O botão Google só aparece se o backend tiver GOOGLE_CLIENT_ID.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ google_client_id: string | null }>('/api/auth/config')
+      .then((res) => {
+        if (!cancelled) setGoogleClientId(res.data.google_client_id);
+      })
+      .catch(() => {
+        if (!cancelled) setGoogleClientId(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleGoogleCredential = useCallback(
+    async (credential: string) => {
+      setError(null);
+      setSubmitting(true);
+      try {
+        const result = await loginWithGoogle(credential);
+        if (result.status === 'pending') {
+          setPending(result.detail);
+        } else {
+          goAfterLogin(result.user);
+        }
+      } catch (err) {
+        setError(apiErrorMessage(err, 'Não foi possível entrar com o Google. Tente de novo.'));
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [goAfterLogin, loginWithGoogle],
+  );
+
+  useEffect(() => {
+    if (!googleClientId || pending) return;
+    let cancelled = false;
+
+    const render = () => {
+      if (cancelled || !window.google || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (response) => void handleGoogleCredential(response.credential),
+      });
+      googleButtonRef.current.innerHTML = '';
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        type: 'standard',
+        theme: theme === 'noturno' ? 'filled_black' : 'outline',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'pill',
+        logo_alignment: 'left',
+        locale: 'pt-BR',
+        width: 320,
+      });
+    };
+
+    if (window.google) {
+      render();
+    } else {
+      const existing = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SRC}"]`);
+      const script = existing ?? document.createElement('script');
+      if (!existing) {
+        script.src = GIS_SRC;
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', render);
+      return () => {
+        cancelled = true;
+        script.removeEventListener('load', render);
+      };
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [googleClientId, handleGoogleCredential, pending, theme]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -27,15 +145,12 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const user = await login(email.trim(), password);
-      const fallback = user.role === 'ADMIN' ? '/admin' : user.role === 'PRESIDENT' ? '/presidente' : '/escala-geral';
-      navigate(from && from !== '/login' ? from : fallback, { replace: true });
+      goAfterLogin(user);
     } catch (err) {
-      if (axios.isAxiosError(err) && err.response?.status === 401) {
-        setError('E-mail ou senha inválidos.');
-      } else if (axios.isAxiosError(err) && !err.response) {
+      if (axios.isAxiosError(err) && !err.response) {
         setError('Não foi possível conectar ao servidor. Tente novamente mais tarde.');
       } else {
-        setError('Ocorreu um erro ao entrar. Tente novamente.');
+        setError(apiErrorMessage(err, 'E-mail ou senha inválidos.'));
       }
     } finally {
       setSubmitting(false);
@@ -58,47 +173,82 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
-          <div>
-            <label htmlFor="email" className="block text-sm font-semibold text-ink">
-              E-mail
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
+        {pending ? (
+          <div className="mt-7 space-y-4 text-center">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-label text-on-label">
+              <Hourglass size={22} aria-hidden />
+            </span>
+            <p role="status" className="text-sm font-medium leading-relaxed text-ink">
+              {pending}
+            </p>
+            <p className="text-sm text-muted">
+              Assim que o administrador aprovar, é só voltar aqui e tocar em
+              Continuar com Google de novo — sem senha nova.
+            </p>
+            <button type="button" onClick={() => setPending(null)} className={`${secondaryButton} w-full`}>
+              Voltar
+            </button>
           </div>
+        ) : (
+          <>
+            {googleClientId && (
+              <div className="mt-7 space-y-4">
+                <div
+                  ref={googleButtonRef}
+                  className="flex min-h-[44px] items-center justify-center"
+                  aria-label="Continuar com Google"
+                />
+                <div className="flex items-center gap-3" aria-hidden>
+                  <span className="h-px flex-1 bg-line" />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">ou com e-mail</span>
+                  <span className="h-px flex-1 bg-line" />
+                </div>
+              </div>
+            )}
 
-          <div>
-            <label htmlFor="password" className="block text-sm font-semibold text-ink">
-              Senha
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={`${inputClass} mt-1`}
-            />
-          </div>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+              <div>
+                <label htmlFor="email" className="block text-sm font-semibold text-ink">
+                  E-mail
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={`${inputClass} mt-1`}
+                />
+              </div>
 
-          {error && (
-            <div role="alert" className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger-ink">
-              {error}
-            </div>
-          )}
+              <div>
+                <label htmlFor="password" className="block text-sm font-semibold text-ink">
+                  Senha
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${inputClass} mt-1`}
+                />
+              </div>
 
-          <button type="submit" disabled={submitting} className={`${primaryButton} w-full py-3 text-base`}>
-            {submitting ? 'Entrando...' : 'Entrar'}
-          </button>
-        </form>
+              {error && (
+                <div role="alert" className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger-ink">
+                  {error}
+                </div>
+              )}
+
+              <button type="submit" disabled={submitting} className={`${primaryButton} w-full py-3 text-base`}>
+                {submitting ? 'Entrando...' : 'Entrar'}
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

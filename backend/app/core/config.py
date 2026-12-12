@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     ADMIN_EMAIL: str = ""
     ADMIN_PASSWORD: str = ""
 
+    # Login com Google (opcional): Client ID OAuth "Web" do Google Cloud.
+    # Sem esta variável o botão não aparece e o login por senha segue normal.
+    GOOGLE_CLIENT_ID: str = ""
+
     # true apenas para demonstração local: cria voluntários/cultos fictícios.
     # Em produção deve ficar false (padrão).
     SEED_DEMO: bool = False

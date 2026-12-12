@@ -25,7 +25,7 @@ api.interceptors.response.use(
     const status = error?.response?.status;
     const url: string = error?.config?.url ?? '';
     // Credenciais inválidas no login também retornam 401: não redirecionar nesse caso.
-    if (status === 401 && !url.includes('/api/auth/login')) {
+    if (status === 401 && !url.includes('/api/auth/login') && !url.includes('/api/auth/google')) {
       localStorage.removeItem(TOKEN_KEY);
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

@@ -14,6 +14,7 @@ import {
   formatTime,
   inputClass,
   primaryButton,
+  secondaryButton,
 } from '../components/ui';
 import type {
   AdminRole,
@@ -282,7 +283,10 @@ function UsersTab() {
     load();
   }, [load]);
 
-  const visible = roleFilter ? users.filter((u) => u.role === roleFilter) : users;
+  const approved = users.filter((u) => u.status === 'APPROVED');
+  const pending = users.filter((u) => u.status === 'PENDING');
+  const rejected = users.filter((u) => u.status === 'REJECTED');
+  const visible = roleFilter ? approved.filter((u) => u.role === roleFilter) : approved;
 
   async function save(payload: UserCreatePayload | UserUpdatePayload, id?: number) {
     setBusy(true);
@@ -308,6 +312,34 @@ function UsersTab() {
       await load();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao alterar o status do usuário.'));
+    }
+  }
+
+  async function approve(u: UserOut, role: 'ADMIN' | 'PRESIDENT', ministryId: number | null) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/api/users/${u.id}/approve`, { role, ministry_id: ministryId });
+      setSuccess(`${u.name} aprovado(a) com sucesso. Já pode entrar com o Google.`);
+      await load();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Erro ao aprovar o pedido.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject(u: UserOut) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/api/users/${u.id}/reject`);
+      setSuccess(`Pedido de ${u.name} recusado.`);
+      await load();
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Erro ao recusar o pedido.'));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -352,6 +384,28 @@ function UsersTab() {
       {error && <Banner kind="error" message={error} />}
       {loading && <p className="text-sm text-muted">Carregando usuários...</p>}
 
+      {!loading && (pending.length > 0 || rejected.length > 0) && (
+        <div className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
+          <h3 className="font-display text-base font-bold text-ink">
+            Pedidos de acesso{pending.length > 0 ? ` (${pending.length} aguardando)` : ''}
+          </h3>
+          <p className="text-sm text-muted">
+            Quem entrou com o Google pela primeira vez fica aguardando aqui, sem acesso,
+            até você aprovar escolhendo o papel e o ministério.
+          </p>
+          {[...pending, ...rejected].map((u) => (
+            <AccessRequestRow
+              key={u.id}
+              user={u}
+              ministries={ministries}
+              busy={busy}
+              onApprove={approve}
+              onReject={reject}
+            />
+          ))}
+        </div>
+      )}
+
       {!loading && (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card shadow-sm">
           <table className="min-w-full divide-y divide-line text-sm">
@@ -368,7 +422,14 @@ function UsersTab() {
             <tbody className="divide-y divide-line">
               {visible.map((u) => (
                 <tr key={u.id}>
-                  <td className="px-4 py-3 font-medium text-ink">{u.name}</td>
+                  <td className="px-4 py-3 font-medium text-ink">
+                    {u.name}
+                    {u.has_google && (
+                      <span className="ml-2 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">
+                        Google
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-muted">{u.email}</td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ROLE_BADGE[u.role]}`}>{u.role}</span>
@@ -430,6 +491,79 @@ function UsersTab() {
         />
       )}
     </section>
+  );
+}
+
+function AccessRequestRow({
+  user,
+  ministries,
+  busy,
+  onApprove,
+  onReject,
+}: {
+  user: UserOut;
+  ministries: MinistryOut[];
+  busy: boolean;
+  onApprove: (u: UserOut, role: 'ADMIN' | 'PRESIDENT', ministryId: number | null) => void;
+  onReject: (u: UserOut) => void;
+}) {
+  const [role, setRole] = useState<'ADMIN' | 'PRESIDENT'>('PRESIDENT');
+  const [ministryId, setMinistryId] = useState('');
+  const isRejected = user.status === 'REJECTED';
+  const canApprove = role === 'ADMIN' || ministryId !== '';
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2 p-3 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium text-ink">
+          {user.name}
+          {isRejected && (
+            <span className="ml-2 rounded-full bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger-ink">
+              Recusado
+            </span>
+          )}
+        </p>
+        <p className="truncate text-sm text-muted">{user.email}</p>
+      </div>
+      <select
+        value={role}
+        onChange={(e) => setRole(e.target.value as 'ADMIN' | 'PRESIDENT')}
+        className={`${inputClass} sm:w-40`}
+        aria-label={`Papel para ${user.name}`}
+      >
+        <option value="PRESIDENT">Presidente</option>
+        <option value="ADMIN">Administrador</option>
+      </select>
+      <select
+        value={ministryId}
+        onChange={(e) => setMinistryId(e.target.value)}
+        disabled={role === 'ADMIN'}
+        className={`${inputClass} sm:w-44`}
+        aria-label={`Ministério para ${user.name}`}
+      >
+        <option value="">Ministério...</option>
+        {ministries.map((m) => (
+          <option key={m.id} value={String(m.id)}>
+            {m.name}
+          </option>
+        ))}
+      </select>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={busy || !canApprove}
+          onClick={() => onApprove(user, role, ministryId ? Number(ministryId) : null)}
+          className={primaryButton}
+        >
+          Aprovar
+        </button>
+        {!isRejected && (
+          <button type="button" disabled={busy} onClick={() => onReject(user)} className={secondaryButton}>
+            Recusar
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

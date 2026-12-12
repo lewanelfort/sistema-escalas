@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
 from app.core.security import get_password_hash
-from app.models import Ministry, User
-from app.schemas.schemas import UserCreate, UserOut, UserUpdate
+from app.models import Ministry, User, UserStatus
+from app.schemas.schemas import ApproveUserRequest, UserCreate, UserOut, UserUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -51,6 +51,7 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db), _: User = De
         role=payload.role,
         ministry_id=payload.ministry_id if payload.role == "PRESIDENT" else None,
         is_active=payload.is_active,
+        status=UserStatus.APPROVED.value,
     )
     db.add(user)
     try:
@@ -100,3 +101,53 @@ def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User 
     db.delete(user)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{user_id}/approve", response_model=UserOut)
+def approve_user(
+    user_id: int,
+    payload: ApproveUserRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """Aprova pedido de acesso (Google), definindo papel e ministério."""
+    user = _get_user_or_404(db, user_id)
+    if user.status == UserStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este usuário já está aprovado.",
+        )
+    _validate_ministry_link(db, payload.role, payload.ministry_id)
+    user.role = payload.role
+    user.ministry_id = payload.ministry_id if payload.role == "PRESIDENT" else None
+    user.status = UserStatus.APPROVED.value
+    user.is_active = True
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.post("/{user_id}/reject", response_model=UserOut)
+def reject_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Recusa pedido de acesso pendente. Não mexe em usuário já aprovado."""
+    if user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Você não pode recusar a própria conta.",
+        )
+    user = _get_user_or_404(db, user_id)
+    if user.status == UserStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Usuário já aprovado: desative ou exclua em vez de recusar.",
+        )
+    user.status = UserStatus.REJECTED.value
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user

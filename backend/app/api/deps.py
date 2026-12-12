@@ -43,7 +43,7 @@ def get_current_user(
         raise credentials_error
 
     user = db.query(User).filter(User.id == int(user_id)).first()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or getattr(user, "status", "APPROVED") != "APPROVED":
         raise credentials_error
     return user
 

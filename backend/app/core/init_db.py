@@ -1,16 +1,17 @@
 """Inicialização do banco na subida do serviço.
 
-Cria as tabelas que ainda não existem (create_all é idempotente) e roda o
-seed. Nesta fase isso substitui uma ferramenta formal de migração
-(Alembic): funciona para banco novo e reinícios, mas NÃO altera tabelas
-já existentes quando o modelo muda — nesse caso será preciso migração
-manual ou adotar o Alembic.
+Cria as tabelas que ainda não existem (create_all é idempotente), aplica
+migrações aditivas idempotentes em tabelas já existentes (colunas novas
+do login com Google, telefone opcional) e roda o seed. Nesta fase isso
+substitui uma ferramenta formal de migração (Alembic): mudanças que não
+sejam aditivas (renomear/remover coluna, mudar tipo) ainda exigem
+migração manual ou adotar o Alembic. Reiniciar nunca apaga nem duplica.
 """
 
 import logging
 import time
 
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import OperationalError
 
 from app import models  # noqa: F401  (registra os modelos no metadata)
@@ -20,19 +21,63 @@ from app.seed import seed_database
 logger = logging.getLogger(__name__)
 
 
+def _migrate_existing_tables() -> None:
+    """Adiciona colunas que faltam em bancos criados por versões antigas.
+
+    Idempotente em PostgreSQL e SQLite: inspeciona as colunas atuais e só
+    executa o que falta. Usuários existentes nascem APPROVED (já tinham
+    acesso); conta só-Google precisa de hashed_password nullable, o que
+    no PostgreSQL é um DROP NOT NULL idempotente.
+    """
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        if "users" in tables:
+            columns = {c["name"] for c in inspector.get_columns("users")}
+            if "google_sub" not in columns:
+                conn.execute(
+                    text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255)")
+                )
+            if "status" not in columns:
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ADD COLUMN status VARCHAR(20) "
+                        "NOT NULL DEFAULT 'APPROVED'"
+                    )
+                )
+            conn.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub "
+                    "ON users (google_sub)"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE users SET status = 'APPROVED' "
+                    "WHERE status IS NULL OR status = ''"
+                )
+            )
+            if engine.dialect.name == "postgresql":
+                conn.execute(
+                    text(
+                        "ALTER TABLE users ALTER COLUMN hashed_password "
+                        "DROP NOT NULL"
+                    )
+                )
+        if "volunteers" in tables and engine.dialect.name == "postgresql":
+            # Telefone virou opcional: bancos criados antes têm NOT NULL.
+            conn.execute(
+                text("ALTER TABLE volunteers ALTER COLUMN phone DROP NOT NULL")
+            )
+
+
 def init_db(retries: int = 5, delay_seconds: float = 2.0) -> None:
     """Cria tabelas e seed, tolerando o banco ainda acordando (Neon/Render)."""
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
             Base.metadata.create_all(bind=engine)
-            # Telefone virou opcional: bancos criados antes têm NOT NULL.
-            # DROP NOT NULL é idempotente no PostgreSQL.
-            if engine.dialect.name == "postgresql":
-                with engine.begin() as conn:
-                    conn.execute(
-                        text("ALTER TABLE volunteers ALTER COLUMN phone DROP NOT NULL")
-                    )
+            _migrate_existing_tables()
             with SessionLocal() as db:
                 seed_database(db)
             logger.info("Banco inicializado (tabelas + seed).")

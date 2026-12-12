@@ -29,6 +29,31 @@ class UserOut(ORMBase):
     role: str
     ministry_id: Optional[int] = None
     is_active: bool
+    status: str = "APPROVED"
+    has_google: bool = False
+
+
+class AuthConfigOut(BaseModel):
+    google_client_id: Optional[str] = None
+
+
+class GoogleLoginRequest(BaseModel):
+    credential: str = Field(..., min_length=1)
+
+
+class GoogleAuthOut(BaseModel):
+    """approved: traz token+usuário. pending: sem token, aguardando admin."""
+
+    status: str
+    detail: Optional[str] = None
+    access_token: Optional[str] = None
+    token_type: str = "bearer"
+    user: Optional[UserOut] = None
+
+
+class ApproveUserRequest(BaseModel):
+    role: str = Field(..., pattern="^(ADMIN|PRESIDENT)$")
+    ministry_id: Optional[int] = None
 
 
 class ChangePasswordRequest(BaseModel):

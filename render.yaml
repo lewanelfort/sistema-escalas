@@ -24,3 +24,7 @@ services:
       # Produção sem dados fictícios.
       - key: SEED_DEMO
         value: "false"
+      # Login com Google (opcional): Client ID OAuth Web do Google Cloud.
+      # Sem preencher, o botão não aparece e nada quebra.
+      - key: GOOGLE_CLIENT_ID
+        sync: false

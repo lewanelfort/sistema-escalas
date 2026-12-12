@@ -7,6 +7,7 @@ interface AuthContextValue {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
+  loginWithGoogle: (credential: string) => Promise<{ status: 'approved'; user: User } | { status: 'pending'; detail: string }>;
   logout: () => void;
 }
 
@@ -66,9 +67,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me.data;
   }, []);
 
+  const loginWithGoogle = useCallback(
+    async (
+      credential: string,
+    ): Promise<{ status: 'approved'; user: User } | { status: 'pending'; detail: string }> => {
+      const res = await api.post<{
+        status: 'approved' | 'pending';
+        detail?: string | null;
+        access_token?: string | null;
+        user?: User | null;
+      }>('/api/auth/google', { credential });
+      if (res.data.status === 'pending' || !res.data.access_token || !res.data.user) {
+        return { status: 'pending', detail: res.data.detail ?? 'Pedido enviado! Aguarde a aprovação.' };
+      }
+      localStorage.setItem(TOKEN_KEY, res.data.access_token);
+      setUser(res.data.user);
+      setToken(res.data.access_token);
+      return { status: 'approved', user: res.data.user };
+    },
+    [],
+  );
+
   const value = useMemo(
-    () => ({ user, token, loading, login, logout }),
-    [user, token, loading, login, logout],
+    () => ({ user, token, loading, login, loginWithGoogle, logout }),
+    [user, token, loading, login, loginWithGoogle, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -7,6 +7,8 @@ export interface User {
   role: Role;
   ministry_id: number | null;
   is_active: boolean;
+  status?: 'APPROVED' | 'PENDING' | 'REJECTED';
+  has_google?: boolean;
 }
 
 export interface Ministry {

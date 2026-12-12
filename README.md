@@ -117,6 +117,7 @@ com a primeira presidente de ministério. O
 - [x] Download da escala mensal em PDF, uma folha por ministério
 - [x] Hospedagem no ar: Render + Neon, serviço único, CORS restrito e seed limpo
 - [x] Avisar pelo WhatsApp (fase 1): botão com mensagem pronta na presidência, telefone validado no cadastro
+- [x] Login com Google com aprovação do admin (ativar com `GOOGLE_CLIENT_ID`; sem ele, só e-mail/senha)
 - [ ] Área do voluntário, se houver demanda (link pessoal, sem conta)
 - [ ] Alertas automáticos de WhatsApp, só se a demanda justificar (canal oficial)
 

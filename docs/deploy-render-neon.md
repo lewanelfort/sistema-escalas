@@ -117,6 +117,38 @@ Com você logado como admin:
    culto e confere na **Escala Geral** (e no PDF do mês, se quiser
    mandar no grupo).
 
+## Login com Google (opcional, recomendado)
+
+Com isso, presidente de ministério entra com a conta Google do celular,
+sem senha temporária: na primeira vez o pedido fica **aguardando
+aprovação** e você aprova em **Administração → Usuários → Pedidos de
+acesso**, escolhendo papel e ministério. Sem configurar, o botão
+simplesmente não aparece e o login por e-mail/senha segue normal.
+
+1. Entre em <https://console.cloud.google.com> com sua conta Google e
+   crie um projeto (ex.: `escala-viva`), se ainda não tiver.
+2. Em **APIs e serviços → Tela de consentimento OAuth**, escolha
+   **Externo**, preencha nome do app (`Escala Viva`) e seu e-mail de
+   suporte/contato, e salve. Não precisa pedir nenhum escopo extra:
+   só nome e e-mail.
+3. Em **APIs e serviços → Credenciais → Criar credenciais → ID do
+   cliente OAuth**, tipo **Aplicativo da Web**, nome `Escala Viva`.
+   Em **Origens JavaScript autorizadas**, adicione:
+   - `https://escala-viva.onrender.com`
+   - `http://localhost:5173` (para testar no dev local)
+   Não precisa de URI de redirecionamento.
+4. Copie o **Client ID** gerado (termina com
+   `.apps.googleusercontent.com`). Ele não é segredo, mas não precisa
+   publicar em lugar nenhum.
+5. No Render, abra o serviço `escala-viva` → **Environment** → adicione
+   `GOOGLE_CLIENT_ID` com esse valor → **Save Changes**. O Render sobe
+   de novo sozinho e o botão **Continuar com Google** aparece na tela
+   de login.
+
+Se o botão não aparecer, confira se a variável salvou e se a origem
+autorizada está exatamente `https://escala-viva.onrender.com` (sem
+barra no final).
+
 ## Como atualizar o sistema depois
 
 Nada de subir arquivo na mão: **todo push na branch `main` do GitHub

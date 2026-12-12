@@ -117,3 +117,26 @@ Se o teste aprovar e o sistema virar oficial, as rotas pagas avaliadas
 foram Railway (facilidade, conta variável) e VPS Hetzner (preço fixo,
 manutenção própria). Como o banco já fica separado no Neon, migrar é
 trocar o `DATABASE_URL`.
+
+## Login com Google com aprovação
+
+Presidente de ministério é quem mais sofre com senha temporária ditada e
+esquecida. O login com Google (Google Identity Services) resolve sem
+abrir a porta: conta Google nova entra **pendente**, sem token e sem
+acesso, até o admin aprovar escolhendo papel e ministério (ou recusar).
+E-mail verificado igual ao de usuário já cadastrado vincula a conta
+Google e entra direto. O login por e-mail/senha continua como reserva.
+
+Decisões de implementação:
+
+- Sem dependência nova: o PyJWT (já usado nos tokens do sistema) valida
+  a assinatura RS256 do ID token contra o JWKS do Google, conferindo
+  emissor, audiência (`GOOGLE_CLIENT_ID`), expiração e e-mail
+  verificado. `cryptography` virou dependência explícita.
+- `GOOGLE_CLIENT_ID` é opcional: sem a variável o botão não aparece e
+  nada muda — o deploy pode subir antes de a credencial existir.
+- Migração aditiva e idempotente na subida (`google_sub`, `status`,
+  `hashed_password` nullable no Postgres): usuários existentes nascem
+  `APPROVED` e ninguém perde acesso no deploy.
+- Conta só-Google não tem senha local: tentar entrar por senha ou
+  trocar senha recebe erro claro em português, em vez de quebrar.

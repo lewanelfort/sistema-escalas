@@ -39,6 +39,15 @@ class UserRole(str, enum.Enum):
     VOLUNTEER = "VOLUNTEER"
 
 
+class UserStatus(str, enum.Enum):
+    """Aprovação de acesso: conta Google nova nasce PENDING, sem acesso,
+    até o admin aprovar (papel + ministério) ou recusar."""
+
+    APPROVED = "APPROVED"
+    PENDING = "PENDING"
+    REJECTED = "REJECTED"
+
+
 class Ministry(Base):
     __tablename__ = "ministries"
 
@@ -65,7 +74,18 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Nullable: conta só-Google não tem senha local.
+    hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Identificador estável da conta Google (claim "sub"), quando vinculada.
+    google_sub: Mapped[str | None] = mapped_column(
+        String(255), unique=True, index=True, nullable=True
+    )
+    # Texto (não Enum do banco) para a migração aditiva ser simples e
+    # idempotente em Postgres/SQLite; valores em UserStatus.
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False,
+        default=UserStatus.APPROVED.value, server_default=text("'APPROVED'"),
+    )
     role: Mapped[UserRole] = mapped_column(
         Enum(UserRole, name="user_role"), nullable=False, default=UserRole.VOLUNTEER
     )
@@ -77,6 +97,10 @@ class User(Base):
     )
 
     ministry: Mapped[Ministry | None] = relationship(back_populates="users")
+
+    @property
+    def has_google(self) -> bool:
+        return self.google_sub is not None
 
 
 class Volunteer(Base):
@@ -175,6 +199,7 @@ class Assignment(Base):
 
 __all__ = [
     "UserRole",
+    "UserStatus",
     "Ministry",
     "User",
     "Volunteer",
