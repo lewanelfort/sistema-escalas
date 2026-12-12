@@ -249,3 +249,17 @@ porque às vezes é intencional. A informação vem do backend
 `conflicts` na resposta/lista), só com ministério e função, sem
 telefone. Na lista de escalados, quem tem conflito ganha o selo
 discreto "Também em {ministério}".
+
+**Folha larga não corta linha**: na folha da Escola Sabatina (9
+colunas), o ministério responsável por cada parte sai abreviado na
+célula ("Ministério da Música" -> "Música", "Ministério da
+Criança" -> "Criança", "ASA — Ação Solidária Adventista" -> "ASA";
+se o responsável é a própria Escola Sabatina e há voluntário, o
+nome dela sai e fica só a pessoa) — o voluntário continua com nome
+completo. A fonte da tabela parte da escala por cultos/colunas e,
+em folha de muitas colunas, encolhe em degraus conforme o
+comprimento estimado do conteúdo até caber na página (piso de
+0.5rem), em vez de cortar o último sábado em silêncio. Colunas com
+largura fixa (data/culto/funções) e cabeçalho menor em folha larga
+evitam quebra de palavra no meio. Folha comum mantém a fonte de
+antes.

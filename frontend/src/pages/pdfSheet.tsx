@@ -32,7 +32,7 @@ import {
   type CollageKind,
 } from './collage';
 import { ghostButton, inputClass, primaryButton, secondaryButton } from '../components/ui';
-import type { MinistrySheet } from './scheduleUtils';
+import { sheetTableFontRem, type MinistrySheet } from './scheduleUtils';
 import { logoIasdManila, logoIasdNoturno } from '../assets/logoIasd';
 import { ministryLogos } from '../assets/ministryLogos';
 
@@ -557,19 +557,17 @@ export function PdfSheet({
 }) {
   const color = sheet.ministryColorHex || '#9c2b1e';
   const { stickers } = model;
-  // Fonte da tabela proporcional ao nº de cultos (e de colunas): com
-  // poucos cultos as linhas esticam e a letra cresce, preenchendo a
-  // folha; com muitos, encolhe para continuar cabendo numa página.
+  // Fonte da tabela proporcional ao nº de cultos/colunas e ao
+  // comprimento do conteúdo: com poucos cultos as linhas esticam e
+  // a letra cresce, preenchendo a folha; se as células quebrarem em
+  // muitas linhas (ex.: programa da Escola Sabatina, 9 colunas), a
+  // fonte encolhe em degraus até caber numa página sem cortar linha.
   const rowCount = sheet.rows.length;
-  const colCount = 2 + sheet.roles.length;
-  let fontRem =
-    rowCount <= 3 ? 1.45 : rowCount <= 5 ? 1.3 : rowCount <= 8 ? 1.12 : rowCount <= 11 ? 0.95 : rowCount <= 14 ? 0.82 : rowCount <= 18 ? 0.72 : rowCount <= 24 ? 0.64 : 0.58;
-  if (colCount >= 9) fontRem *= 0.85;
-  else if (colCount >= 7) fontRem *= 0.92;
+  const fontRem = sheetTableFontRem(sheet);
   return (
     <section
       data-pdf-sheet
-      className={`folha-mensal folha-bg-${model.background}${model.photo ? ' folha-com-foto' : ''}${rowCount > 11 ? ' folha-densa' : ''}`}
+      className={`folha-mensal folha-bg-${model.background}${model.photo ? ' folha-com-foto' : ''}${rowCount > 11 ? ' folha-densa' : ''}${sheet.roles.length >= 6 ? ' folha-muitas-colunas' : ''}`}
       style={{ '--folha-font': `${fontRem.toFixed(3)}rem` } as React.CSSProperties}
     >
       {model.photo && (
@@ -647,6 +645,23 @@ export function PdfSheet({
       ) : (
         <div className="folha-tabela-wrap">
           <table className="folha-tabela">
+            <colgroup>
+              {(() => {
+                const manyCols = sheet.roles.length >= 6;
+                const datePct = manyCols ? 11 : 14;
+                const cultoPct = manyCols ? 12 : 14;
+                const rolePct = (100 - datePct - cultoPct) / Math.max(1, sheet.roles.length);
+                return (
+                  <>
+                    <col style={{ width: `${datePct}%` }} />
+                    <col style={{ width: `${cultoPct}%` }} />
+                    {sheet.roles.map((role) => (
+                      <col key={role} style={{ width: `${rolePct}%` }} />
+                    ))}
+                  </>
+                );
+              })()}
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">Data</th>

@@ -505,6 +505,9 @@ body {
 .folha-tabela {
   width: 100%;
   height: 100%;
+  /* Larguras fixas (colgroup): data/culto não espremem as funções
+     nem quebram palavra no meio em folha de muitas colunas. */
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--folha-font, 0.95rem);
   line-height: 1.3;
@@ -530,6 +533,19 @@ body {
   font-size: 0.9em;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* Muitas colunas (ex.: programa da Escola Sabatina, 9): cabeçalho
+   menor e respiro lateral menor para caber sem quebrar palavra. */
+.folha-muitas-colunas .folha-tabela thead th {
+  font-size: 0.76em;
+  letter-spacing: 0;
+}
+
+.folha-muitas-colunas .folha-tabela th,
+.folha-muitas-colunas .folha-tabela td {
+  padding-left: 0.45em;
+  padding-right: 0.45em;
 }
 
 .folha-tabela tbody th {

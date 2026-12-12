@@ -265,6 +265,120 @@ export interface MinistrySheet {
 }
 
 /**
+ * Nome curto do ministério para a célula do programa na folha:
+ * "Ministério da Música" -> "Música", "Ministério da Criança" ->
+ * "Criança", "Escola Sabatina" -> "Esc. Sabatina", "ASA — Ação
+ * Solidária Adventista" -> "ASA". Fora desses padrões, fica como
+ * está. O voluntário continua com o nome completo; a abreviação é
+ * só para a célula de 9 colunas não quebrar em 3–4 linhas.
+ */
+export function abbreviateMinistryName(name: string): string {
+  const trimmed = name.trim();
+  if (/^escola sabatina$/i.test(trimmed)) return 'Esc. Sabatina';
+  const dash = trimmed.match(/^([A-ZÀ-Ú]{2,6})\s*[—–-]\s*.+$/);
+  if (dash) return dash[1];
+  const ministerio = trimmed.match(/^minist[ée]rio\s+(?:d[aeo]s?\s+)?(.+)$/i);
+  if (ministerio) return ministerio[1].trim();
+  return trimmed;
+}
+
+/** Linhas estimadas de um texto numa coluna com `charsPerLine` caracteres. */
+function wrapLines(text: string, charsPerLine: number): number {
+  const limit = Math.max(4, charsPerLine);
+  let lines = 1;
+  let current = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    // Palavra maior que a coluna quebra no meio (overflow-wrap: anywhere).
+    let rest = word.length;
+    while (rest > limit) {
+      if (current > 0) lines += 1;
+      lines += 1;
+      rest -= limit;
+      current = 0;
+    }
+    if (current === 0) current = rest;
+    else if (current + 1 + rest <= limit) current += 1 + rest;
+    else {
+      lines += 1;
+      current = rest;
+    }
+  }
+  return lines;
+}
+
+/**
+ * Fonte (rem) da tabela da folha: parte da escala por nº de cultos e
+ * colunas e, se o conteúdo estimado (linhas que cada célula quebra
+ * na largura da coluna) estourar a altura útil da folha, reduz em
+ * degraus até caber — piso de 0.5rem, nunca corta linha em silêncio
+ * antes de tentar o piso. Folha que já cabia mantém a fonte atual.
+ */
+export function sheetTableFontRem(sheet: MinistrySheet): number {
+  const rowCount = sheet.rows.length;
+  const colCount = 2 + sheet.roles.length;
+  let base =
+    rowCount <= 3 ? 1.45 : rowCount <= 5 ? 1.3 : rowCount <= 8 ? 1.12 : rowCount <= 11 ? 0.95 : rowCount <= 14 ? 0.82 : rowCount <= 18 ? 0.72 : rowCount <= 24 ? 0.64 : 0.58;
+  if (colCount >= 9) base *= 0.85;
+  else if (colCount >= 7) base *= 0.92;
+  // Folha comum (poucas colunas) já cabia na escala por cultos;
+  // o encolhimento pelo conteúdo é para folha larga, onde a célula
+  // estreita quebra em 3–4 linhas e estoura a altura.
+  if (rowCount === 0 || sheet.roles.length < 6) return base;
+
+  // Largura útil da tabela: folha 1077px − padding da folha (68px)
+  // − padding da caixa da tabela (20px). Colunas nas larguras fixas
+  // do colgroup da folha (muitas colunas: data 11% + culto 12%;
+  // folha comum: 14% + 14% para data/hora e título caberem).
+  const innerWidth = 989;
+  const manyCols = sheet.roles.length >= 6;
+  const datePct = manyCols ? 0.11 : 0.14;
+  const cultoPct = manyCols ? 0.12 : 0.14;
+  const roleWidth =
+    (innerWidth * (1 - datePct - cultoPct)) / Math.max(1, sheet.roles.length);
+  const colWidths = [
+    innerWidth * datePct,
+    innerWidth * cultoPct,
+    ...sheet.roles.map(() => roleWidth),
+  ];
+  // Altura útil da tabela: folha 748px − paddings/cabeçalho/rodapé,
+  // com folga para bordas e arredondamentos do navegador.
+  const availableHeight = 495;
+
+  const estimatedHeight = (fontRem: number): number => {
+    const fontPx = fontRem * 16;
+    const cellPaddingPx = (manyCols ? 0.9 : 1.2) * fontPx; // laterais da célula
+    const chars = (col: number, factor: number) =>
+      Math.floor((colWidths[col] - cellPaddingPx) / (fontPx * factor));
+    // Cabeçalho: Courier maiúsculo a 0.9em (0.76em com muitas colunas).
+    const headerTexts = ['Data', 'Culto', ...sheet.roles];
+    const headerLines = Math.max(
+      ...headerTexts.map((text, col) =>
+        wrapLines(text.toUpperCase(), chars(col, manyCols ? 0.47 : 0.56)),
+      ),
+    );
+    let heightEm = headerLines * (manyCols ? 0.99 : 1.17) + 0.68;
+    for (const { event, cells } of sheet.rows) {
+      const dateLines = rowCount > 11 ? 1 : 2; // data + hora embaixo
+      const lines = Math.max(
+        dateLines,
+        wrapLines(event.title, chars(1, 0.52)),
+        ...cells.map((names, i) =>
+          wrapLines(names.length > 0 ? names.join(', ') : '—', chars(i + 2, 0.52)),
+        ),
+      );
+      heightEm += lines * 1.3 + 0.68;
+    }
+    return heightEm * fontPx;
+  };
+
+  let fontRem = base;
+  while (fontRem > 0.5 && estimatedHeight(fontRem) > availableHeight) {
+    fontRem = Math.round((fontRem - 0.02) * 100) / 100;
+  }
+  return Math.max(0.5, fontRem);
+}
+
+/**
  * Monta as folhas do PDF do mês: uma por ministério, cultos nas linhas
  * e funções nas colunas. Só entram cultos em que o ministério escalou
  * alguém — dia sem ninguém daquele ministério fica fora da folha, sem
@@ -313,7 +427,15 @@ export function buildMinistrySheets(
             const cells = partNames.map((partName) => {
               const part = (event.program_parts ?? []).find((x) => x.name === partName);
               if (!part) return [];
-              const who = [part.ministry_name, part.volunteer_name].filter(Boolean).join(' · ');
+              // Ministério abreviado na célula; se o responsável é a
+              // própria Escola Sabatina e há voluntário, o nome dela
+              // sai (a folha já é dela) e fica só a pessoa.
+              const ministryLabel =
+                part.ministry_name &&
+                !(part.ministry_name === ministry.name && part.volunteer_name)
+                  ? abbreviateMinistryName(part.ministry_name)
+                  : null;
+              const who = [ministryLabel, part.volunteer_name].filter(Boolean).join(' · ');
               return who ? [who] : [];
             });
             return { event, cells };
