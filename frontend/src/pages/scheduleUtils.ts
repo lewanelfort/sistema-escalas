@@ -266,9 +266,14 @@ export interface MinistrySheet {
 
 /**
  * Monta as folhas do PDF do mês: uma por ministério, cultos nas linhas
- * e funções nas colunas. Culto sem ninguém daquele ministério entra na
- * tabela com as células vazias (traço na impressão).
+ * e funções nas colunas. Só entram cultos em que o ministério escalou
+ * alguém — dia sem ninguém daquele ministério fica fora da folha, sem
+ * linha vazia (a Escola Sabatina, por exemplo, só tem sábados; os
+ * outros dias do mês não aparecem). Na tela da Escala Geral o culto
+ * vazio continua visível como buraco; o corte é só na folha baixada.
  *
+ * - Escola Sabatina (coordenador): só cultos com programa montado
+ *   (partes) ou com escalados dela.
  * - Ministério específico: a folha dele sai mesmo sem nenhuma escala
  *   no mês (com aviso, em vez de página em branco confusa).
  * - "Todos": ministérios sem nenhuma escala no mês são pulados, para
@@ -296,15 +301,23 @@ export function buildMinistrySheets(
         }
       }
       if (hasProgram) {
-        const rows = events.map((event) => {
-          const cells = partNames.map((partName) => {
-            const part = (event.program_parts ?? []).find((x) => x.name === partName);
-            if (!part) return [];
-            const who = [part.ministry_name, part.volunteer_name].filter(Boolean).join(' · ');
-            return who ? [who] : [];
+        const rows = events
+          .filter(
+            (event) =>
+              (event.program_parts?.length ?? 0) > 0 ||
+              event.ministries.some(
+                (m) => m.ministry_id === ministry.id && m.roles.some((r) => r.volunteers.length > 0),
+              ),
+          )
+          .map((event) => {
+            const cells = partNames.map((partName) => {
+              const part = (event.program_parts ?? []).find((x) => x.name === partName);
+              if (!part) return [];
+              const who = [part.ministry_name, part.volunteer_name].filter(Boolean).join(' · ');
+              return who ? [who] : [];
+            });
+            return { event, cells };
           });
-          return { event, cells };
-        });
         sheets.push({
           ministryId: ministry.id,
           ministryName: ministry.name,
@@ -324,21 +337,27 @@ export function buildMinistrySheets(
       const group = event.ministries.find((m) => m.ministry_id === ministry.id);
       if (!group) continue;
       for (const role of group.roles) {
-        hasAssignments = true;
+        if (role.volunteers.length > 0) hasAssignments = true;
         if (!roles.includes(role.role)) roles.push(role.role);
       }
     }
 
     if (selection === 'all' && !hasAssignments) continue;
 
-    const rows = events.map((event) => {
-      const group = event.ministries.find((m) => m.ministry_id === ministry.id);
-      const cells = roles.map((roleName) => {
-        const role = group?.roles.find((r) => r.role === roleName);
-        return role ? role.volunteers.map((v) => v.name) : [];
+    const rows = events
+      .filter((event) =>
+        event.ministries.some(
+          (m) => m.ministry_id === ministry.id && m.roles.some((r) => r.volunteers.length > 0),
+        ),
+      )
+      .map((event) => {
+        const group = event.ministries.find((m) => m.ministry_id === ministry.id);
+        const cells = roles.map((roleName) => {
+          const role = group?.roles.find((r) => r.role === roleName);
+          return role ? role.volunteers.map((v) => v.name) : [];
+        });
+        return { event, cells };
       });
-      return { event, cells };
-    });
 
     sheets.push({
       ministryId: ministry.id,
