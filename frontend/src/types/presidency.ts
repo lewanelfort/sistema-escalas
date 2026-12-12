@@ -42,6 +42,17 @@ export interface DailyPointsOut {
   total_points: number;
 }
 
+export interface AssignmentConflict {
+  ministry_id: number;
+  ministry_name: string;
+  role_name: string;
+}
+
+export interface RoleSuggestion {
+  role_name: string;
+  uses: number;
+}
+
 export interface AssignmentOut {
   id: number;
   role_name: string;
@@ -49,6 +60,8 @@ export interface AssignmentOut {
   service: Pick<ServiceOut, 'id' | 'title' | 'service_date'>;
   ministry: { id: number; name: string };
   volunteer: Pick<VolunteerOut, 'id' | 'full_name' | 'phone'>;
+  /** Outros ministérios da pessoa neste culto (aviso, não bloqueio). */
+  conflicts?: AssignmentConflict[];
 }
 
 export interface AssignmentPayload {

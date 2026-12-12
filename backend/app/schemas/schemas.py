@@ -288,6 +288,24 @@ class CopyPreviousOut(BaseModel):
     program_skipped: int = 0
 
 
+class AssignmentConflictOut(BaseModel):
+    """Outro ministério em que a pessoa já serve no mesmo culto.
+
+    Só ministério e função — nenhum dado sensível (telefone etc.).
+    """
+
+    ministry_id: int
+    ministry_name: str
+    role_name: str
+
+
+class RoleSuggestionOut(BaseModel):
+    """Função já usada no ministério, na grafia canônica (a mais usada)."""
+
+    role_name: str
+    uses: int
+
+
 class AssignmentOut(ORMBase):
     id: int
     role_name: str
@@ -296,6 +314,8 @@ class AssignmentOut(ORMBase):
     service: ServiceEventOut
     ministry: MinistryBrief
     volunteer: VolunteerOut
+    # Aviso (não bloqueio): outros ministérios da pessoa neste culto.
+    conflicts: List[AssignmentConflictOut] = []
 
 
 class ScheduleItemOut(BaseModel):

@@ -310,10 +310,46 @@ body {
     linear-gradient(160deg, #f2f9ec, #d7edcb);
 }
 
+/* Foto própria de fundo (#7 fase 2): foto cobre a folha, véu claro
+   por cima garante leitura; conteúdo e colagem ficam acima. */
+.folha-foto-fundo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Escala leve para o desfoque não mostrar borda transparente. */
+  transform: scale(1.06);
+  z-index: 0;
+}
+
+.folha-foto-veu {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.folha-com-foto .folha-faixa,
+.folha-com-foto .folha-cabecalho,
+.folha-com-foto .folha-tabela-wrap,
+.folha-com-foto .folha-vazia,
+.folha-com-foto .folha-rodape {
+  position: relative;
+  z-index: 2;
+}
+
+/* Com foto, o texto volta ao tom escuro legível sobre o véu claro. */
+.folha-com-foto {
+  --folha-ink: #2b2118;
+  --folha-muted: #5b4a33;
+  --folha-line: #cbb98d;
+}
+
 .folha-faixa {
   position: absolute;
   inset: 0 0 auto 0;
   height: 14px;
+  z-index: 2;
 }
 
 .folha-cabecalho {
@@ -385,10 +421,7 @@ body {
   height: 52px;
   max-width: 150px;
   flex-shrink: 0;
-  border-radius: 12px;
-  border: 1px solid rgba(43, 33, 24, 0.18);
-  background: #ffffff;
-  padding: 5px 9px;
+  padding: 2px 4px;
 }
 
 .folha-selo-logo img {

@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -20,8 +23,10 @@ from app.models import (
     Volunteer,
 )
 from app.schemas.schemas import (
+    AssignmentConflictOut,
     AssignmentCreate,
     AssignmentOut,
+    RoleSuggestionOut,
     CopyPreviousOut,
     CopyPreviousRequest,
     ServiceEventOut,
@@ -30,6 +35,101 @@ from app.schemas.schemas import (
 router = APIRouter(prefix="/api/assignments", tags=["assignments"])
 
 DAILY_POINTS_LIMIT = 3
+
+
+def normalize_role(role_name: str) -> str:
+    """Chave de comparação de função: sem acento/caixa, espaços colapsados."""
+    text = unicodedata.normalize("NFD", role_name.strip())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", text).lower()
+
+
+def _role_history(db: Session, ministry_id: int) -> list[RoleSuggestionOut]:
+    """Funções já usadas no ministério, agrupadas sem acento/caixa.
+
+    A grafia devolvida é a mais usada do grupo (empate: a mais recente),
+    para "Violão"/"violao" não virarem colunas distintas na folha.
+    Ordena por frequência e depois recência (data do culto).
+    """
+    rows = (
+        db.query(Assignment.role_name, ServiceEvent.service_date, Assignment.id)
+        .join(ServiceEvent, ServiceEvent.id == Assignment.service_id)
+        .filter(Assignment.ministry_id == ministry_id)
+        .all()
+    )
+    groups: dict[str, dict] = {}
+    for role_name, service_date, assignment_id in rows:
+        key = normalize_role(role_name)
+        if not key:
+            continue
+        group = groups.setdefault(key, {"uses": 0, "last": None, "spellings": {}})
+        group["uses"] += 1
+        recency = (service_date, assignment_id)
+        if group["last"] is None or recency > group["last"]:
+            group["last"] = recency
+        spelling = group["spellings"].setdefault(role_name.strip(), {"uses": 0, "last": None})
+        spelling["uses"] += 1
+        if spelling["last"] is None or recency > spelling["last"]:
+            spelling["last"] = recency
+    suggestions = []
+    for group in groups.values():
+        canonical = max(
+            group["spellings"].items(), key=lambda item: (item[1]["uses"], item[1]["last"])
+        )[0]
+        suggestions.append(
+            (group["uses"], group["last"], RoleSuggestionOut(role_name=canonical, uses=group["uses"]))
+        )
+    suggestions.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return [item[2] for item in suggestions[:50]]
+
+
+def _canonical_role(db: Session, ministry_id: int, role_name: str) -> str:
+    """Se a função já existe no ministério (sem acento/caixa), usa a grafia dela."""
+    key = normalize_role(role_name)
+    for suggestion in _role_history(db, ministry_id):
+        if normalize_role(suggestion.role_name) == key:
+            return suggestion.role_name
+    return re.sub(r"\s+", " ", role_name.strip())
+
+
+def _conflicts(
+    db: Session, service_id: int, volunteer_id: int, exclude_ministry_id: int
+) -> list[AssignmentConflictOut]:
+    """Outros ministérios em que a pessoa já está escalada neste culto."""
+    rows = (
+        db.query(Assignment, Ministry)
+        .join(Ministry, Ministry.id == Assignment.ministry_id)
+        .filter(
+            Assignment.service_id == service_id,
+            Assignment.volunteer_id == volunteer_id,
+            Assignment.ministry_id != exclude_ministry_id,
+        )
+        .order_by(Ministry.name, Assignment.role_name)
+        .all()
+    )
+    return [
+        AssignmentConflictOut(
+            ministry_id=ministry.id, ministry_name=ministry.name, role_name=assignment.role_name
+        )
+        for assignment, ministry in rows
+    ]
+
+
+def _require_manageable_active_ministry(db: Session, user: User, ministry_id: int) -> Ministry:
+    if not can_manage_ministry(db, user, ministry_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Presidentes só acessam as funções do seu próprio ministério.",
+        )
+    ministry = db.query(Ministry).filter(Ministry.id == ministry_id).first()
+    if ministry is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ministério não encontrado.")
+    if not ministry.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este ministério está inativo. Ative-o antes de montar a escala.",
+        )
+    return ministry
 
 
 def _to_out(db: Session, assignment: Assignment) -> AssignmentOut:
@@ -47,6 +147,9 @@ def _to_out(db: Session, assignment: Assignment) -> AssignmentOut:
         service=ServiceEventOut.model_validate(service),
         ministry=MinistryBrief.model_validate(ministry),
         volunteer=VolunteerOut.model_validate(volunteer),
+        conflicts=_conflicts(
+            db, assignment.service_id, assignment.volunteer_id, assignment.ministry_id
+        ),
     )
 
 
@@ -63,6 +166,30 @@ def list_assignments(
     if ministry_id is not None:
         query = query.filter(Assignment.ministry_id == ministry_id)
     return [_to_out(db, a) for a in query.order_by(Assignment.id).all()]
+
+
+@router.get("/roles", response_model=list[RoleSuggestionOut])
+def list_role_suggestions(
+    ministry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_president_or_admin),
+):
+    """Sugestões de função do ministério (histórico), grafia canônica."""
+    _require_manageable_active_ministry(db, current_user, ministry_id)
+    return _role_history(db, ministry_id)
+
+
+@router.get("/conflicts", response_model=list[AssignmentConflictOut])
+def list_conflicts(
+    service_id: int,
+    volunteer_id: int,
+    ministry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_president_or_admin),
+):
+    """Aviso prévio: onde mais a pessoa serve neste culto (não bloqueia)."""
+    _require_manageable_active_ministry(db, current_user, ministry_id)
+    return _conflicts(db, service_id, volunteer_id, ministry_id)
 
 
 @router.post("", response_model=AssignmentOut, status_code=status.HTTP_201_CREATED)
@@ -117,13 +244,15 @@ def create_assignment(
         if service is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Culto não encontrado.")
 
+        # Grafia canônica: "violao" entra como "Violão" se já existe.
+        role_name = _canonical_role(db, payload.ministry_id, payload.role_name)
         duplicate = (
             db.query(Assignment)
             .filter(
                 Assignment.service_id == payload.service_id,
                 Assignment.ministry_id == payload.ministry_id,
                 Assignment.volunteer_id == payload.volunteer_id,
-                Assignment.role_name == payload.role_name,
+                Assignment.role_name == role_name,
             )
             .first()
         )
@@ -158,7 +287,7 @@ def create_assignment(
             service_id=payload.service_id,
             ministry_id=payload.ministry_id,
             volunteer_id=payload.volunteer_id,
-            role_name=payload.role_name,
+            role_name=role_name,
             points=payload.points,
             created_by=current_user.id,
         )

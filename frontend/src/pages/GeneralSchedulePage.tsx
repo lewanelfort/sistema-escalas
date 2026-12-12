@@ -309,9 +309,9 @@ export default function GeneralSchedulePage() {
     return savePdfIdentity(identity);
   }
 
-  function handlePdfModelChange(ministryId: number, model: PdfMinistryModel) {
+  function handlePdfModelChange(ministryId: number, model: PdfMinistryModel): boolean {
     setPdfModels((prev) => ({ ...prev, [ministryId]: model }));
-    savePdfModel(ministryId, model);
+    return savePdfModel(ministryId, model);
   }
 
   const isCurrentMonth = month.year === now.getFullYear() && month.month === now.getMonth();

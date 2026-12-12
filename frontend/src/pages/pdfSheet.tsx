@@ -63,11 +63,22 @@ export interface PdfStickers {
   emojis: boolean;
 }
 
+export interface PdfPhotoBackground {
+  /** Foto reduzida/comprimida no aparelho (data URL JPEG). */
+  dataUrl: string;
+  /** Véu claro sobre a foto, 0–90 (%). Padrão mantém a tabela legível. */
+  veil: number;
+  /** Desfoque da foto, 0–12px. */
+  blur: number;
+}
+
 export interface PdfMinistryModel {
   background: PdfBackground;
   stickers: PdfStickers;
   /** Colagem arrastável (emojis/adesivos nas margens), por ministério. */
   collage: CollageItem[];
+  /** Foto própria de fundo (#7 fase 2); null = fundo pronto acima. */
+  photo: PdfPhotoBackground | null;
 }
 
 export interface PdfIdentity {
@@ -83,7 +94,11 @@ export const DEFAULT_MODEL: PdfMinistryModel = {
   background: 'manila',
   stickers: { carimbo: true, etiqueta: true, selo: true, icones: true, faixa: true, emojis: false },
   collage: [],
+  photo: null,
 };
+
+export const DEFAULT_PHOTO_VEIL = 58;
+export const DEFAULT_PHOTO_BLUR = 4;
 
 export const DEFAULT_IDENTITY: PdfIdentity = { localName: '', logoDataUrl: null };
 
@@ -107,8 +122,9 @@ const STICKER_OPTIONS: { id: keyof PdfStickers; label: string; hint: string }[] 
 
 const IDENTITY_KEY = 'escala-viva:pdf-identidade:v1';
 const modelKey = (ministryId: number) => `escala-viva:pdf-modelo:v1:${ministryId}`;
-/** Teto do logo guardado (data URL). Acima disso, localStorage estoura fácil. */
 const MAX_LOGO_CHARS = 420_000;
+/** Teto da foto de fundo guardada (data URL JPEG já comprimida). */
+const MAX_PHOTO_CHARS = 900_000;
 
 function storageGet(key: string): string | null {
   try {
@@ -162,11 +178,24 @@ export function loadPdfModel(ministryId: number): PdfMinistryModel {
     const background = PDF_BACKGROUNDS.some((b) => b.id === parsed.background)
       ? (parsed.background as PdfBackground)
       : DEFAULT_MODEL.background;
+    const rawPhoto = (parsed as { photo?: Partial<PdfPhotoBackground> | null }).photo;
+    const photo: PdfPhotoBackground | null =
+      rawPhoto &&
+      typeof rawPhoto.dataUrl === 'string' &&
+      rawPhoto.dataUrl.startsWith('data:image/') &&
+      rawPhoto.dataUrl.length <= MAX_PHOTO_CHARS
+        ? {
+            dataUrl: rawPhoto.dataUrl,
+            veil: Math.min(90, Math.max(0, Number(rawPhoto.veil) || DEFAULT_PHOTO_VEIL)),
+            blur: Math.min(12, Math.max(0, Number(rawPhoto.blur) || 0)),
+          }
+        : null;
     return {
       background,
       stickers: { ...DEFAULT_MODEL.stickers, ...(parsed.stickers ?? {}) },
-      // Modelo antigo (sem colagem) abre com [] — migração compatível.
+      // Modelo antigo (sem colagem/foto) abre vazio — migração compatível.
       collage: sanitizeCollage((parsed as { collage?: unknown }).collage),
+      photo,
     };
   } catch {
     return DEFAULT_MODEL;
@@ -230,6 +259,65 @@ export function processLogoFile(file: File): Promise<string> {
     img.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error('Não foi possível ler essa imagem. Tente outro arquivo PNG ou JPG.'));
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * Reduz/comprime a foto de fundo no navegador: maior lado ~1600px,
+ * JPEG; se ainda ficar grande para o localStorage, reduz qualidade e
+ * tamanho em degraus. Rejeita com mensagem pronta para a tela.
+ */
+export function processPhotoFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      reject(new Error('Escolha uma foto PNG, JPG ou WebP.'));
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      reject(new Error('Foto muito grande. Escolha uma imagem de até 20 MB.'));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const steps: { side: number; quality: number }[] = [
+          { side: 1600, quality: 0.82 },
+          { side: 1280, quality: 0.78 },
+          { side: 1024, quality: 0.72 },
+          { side: 800, quality: 0.65 },
+        ];
+        for (const step of steps) {
+          const scale = Math.min(1, step.side / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('sem canvas');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', step.quality);
+          if (dataUrl.length <= MAX_PHOTO_CHARS) {
+            resolve(dataUrl);
+            return;
+          }
+        }
+        reject(
+          new Error(
+            'A foto continuou grande demais para guardar neste aparelho. Tente uma imagem menor ou mais simples.',
+          ),
+        );
+      } catch {
+        reject(new Error('Não foi possível ler essa foto. Tente outro arquivo PNG, JPG ou WebP.'));
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Não foi possível ler essa foto. Tente outro arquivo PNG, JPG ou WebP.'));
     };
     img.src = url;
   });
@@ -481,9 +569,25 @@ export function PdfSheet({
   return (
     <section
       data-pdf-sheet
-      className={`folha-mensal folha-bg-${model.background}${rowCount > 11 ? ' folha-densa' : ''}`}
+      className={`folha-mensal folha-bg-${model.background}${model.photo ? ' folha-com-foto' : ''}${rowCount > 11 ? ' folha-densa' : ''}`}
       style={{ '--folha-font': `${fontRem.toFixed(3)}rem` } as React.CSSProperties}
     >
+      {model.photo && (
+        <>
+          <img
+            aria-hidden
+            src={model.photo.dataUrl}
+            alt=""
+            className="folha-foto-fundo"
+            style={{ filter: model.photo.blur > 0 ? `blur(${model.photo.blur}px)` : undefined }}
+          />
+          <div
+            aria-hidden
+            className="folha-foto-veu"
+            style={{ background: `rgba(255, 252, 240, ${(model.photo.veil / 100).toFixed(2)})` }}
+          />
+        </>
+      )}
       {stickers.faixa && (
         <div
           aria-hidden
@@ -499,7 +603,7 @@ export function PdfSheet({
           <img
             src={
               identity.logoDataUrl ??
-              (model.background === 'noturno' ? logoIasdNoturno : logoIasdManila)
+              (!model.photo && model.background === 'noturno' ? logoIasdNoturno : logoIasdManila)
             }
             alt={DEFAULT_CHURCH_NAME}
             className="folha-logo"
@@ -768,7 +872,8 @@ export interface PdfEditorProps {
   identity: PdfIdentity;
   models: Record<number, PdfMinistryModel>;
   onIdentityChange: (identity: PdfIdentity) => boolean;
-  onModelChange: (ministryId: number, model: PdfMinistryModel) => void;
+  /** Retorna false se não coube guardar neste aparelho (quota). */
+  onModelChange: (ministryId: number, model: PdfMinistryModel) => boolean;
   onBack: () => void;
   onClose: () => void;
   onPrint: () => void;
@@ -789,12 +894,15 @@ export function PdfEditor({
   const [activeId, setActiveId] = useState<number | null>(sheets[0]?.ministryId ?? null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [pngBusy, setPngBusy] = useState(false);
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [pngError, setPngError] = useState<string | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoFileRef = useRef<HTMLInputElement>(null);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -813,9 +921,9 @@ export function PdfEditor({
   const activeSheet = sheets.find((s) => s.ministryId === activeId) ?? sheets[0] ?? null;
   const activeModel = activeSheet ? (models[activeSheet.ministryId] ?? DEFAULT_MODEL) : DEFAULT_MODEL;
 
-  function updateModel(patch: Partial<PdfMinistryModel>) {
-    if (!activeSheet) return;
-    onModelChange(activeSheet.ministryId, { ...activeModel, ...patch });
+  function updateModel(patch: Partial<PdfMinistryModel>): boolean {
+    if (!activeSheet) return false;
+    return onModelChange(activeSheet.ministryId, { ...activeModel, ...patch });
   }
 
   const collage = activeModel.collage ?? [];
@@ -851,6 +959,32 @@ export function PdfEditor({
     } finally {
       setLogoBusy(false);
       if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
+  async function handlePhoto(file: File | undefined) {
+    if (!file || !activeSheet) return;
+    setPhotoError(null);
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await processPhotoFile(file);
+      const saved = updateModel({
+        photo: {
+          dataUrl,
+          veil: activeModel.photo?.veil ?? DEFAULT_PHOTO_VEIL,
+          blur: activeModel.photo?.blur ?? DEFAULT_PHOTO_BLUR,
+        },
+      });
+      if (!saved) {
+        setPhotoError(
+          'Não coube guardar a foto neste aparelho (armazenamento cheio). Ela vale só para esta impressão; apague fotos de outros ministérios para liberar espaço.',
+        );
+      }
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Não foi possível usar essa foto.');
+    } finally {
+      setPhotoBusy(false);
+      if (photoFileRef.current) photoFileRef.current.value = '';
     }
   }
 
@@ -1158,11 +1292,11 @@ export function PdfEditor({
                   <button
                     key={bg.id}
                     type="button"
-                    aria-pressed={activeModel.background === bg.id}
+                    aria-pressed={!activeModel.photo && activeModel.background === bg.id}
                     disabled={!activeSheet}
-                    onClick={() => updateModel({ background: bg.id })}
+                    onClick={() => updateModel({ background: bg.id, photo: null })}
                     className={`min-h-[44px] rounded-2xl border p-2 text-left transition disabled:opacity-50 ${
-                      activeModel.background === bg.id
+                      !activeModel.photo && activeModel.background === bg.id
                         ? 'border-accent ring-2 ring-ringc'
                         : 'border-line-strong hover:bg-surface-2'
                     } bg-surface`}
@@ -1172,6 +1306,93 @@ export function PdfEditor({
                     <span className="block text-[11px] leading-tight text-faint">{bg.hint}</span>
                   </button>
                 ))}
+              </div>
+
+              <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
+                <p className="text-sm font-semibold text-ink">Foto própria de fundo</p>
+                <p className="mt-0.5 text-xs text-faint">
+                  Uma foto do seu aparelho atrás da folha deste ministério, com véu claro e
+                  desfoque para a escala continuar legível. Guardada só neste aparelho.
+                </p>
+                <input
+                  ref={photoFileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  aria-label="Enviar foto de fundo da folha"
+                  onChange={(e) => void handlePhoto(e.target.files?.[0])}
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={photoBusy || !activeSheet}
+                    onClick={() => photoFileRef.current?.click()}
+                    className={`${secondaryButton} disabled:opacity-50`}
+                  >
+                    <ImagePlus size={16} aria-hidden />
+                    {photoBusy ? 'Preparando foto...' : activeModel.photo ? 'Trocar foto' : 'Usar foto do aparelho'}
+                  </button>
+                  {activeModel.photo && (
+                    <button
+                      type="button"
+                      onClick={() => updateModel({ photo: null })}
+                      className={ghostButton}
+                    >
+                      <Trash2 size={16} aria-hidden />
+                      Remover foto
+                    </button>
+                  )}
+                </div>
+                {activeModel.photo && (
+                  <div className="mt-3 space-y-3">
+                    <label className="block">
+                      <span className="flex items-center justify-between text-sm font-semibold text-ink">
+                        Véu claro
+                        <span className="text-xs font-bold text-muted">{activeModel.photo.veil}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={90}
+                        step={2}
+                        value={activeModel.photo.veil}
+                        aria-label="Intensidade do véu claro sobre a foto"
+                        onChange={(e) =>
+                          updateModel({
+                            photo: { ...activeModel.photo!, veil: Number(e.target.value) },
+                          })
+                        }
+                        className="mt-1 w-full accent-[var(--accent)]"
+                      />
+                      <span className="text-xs text-faint">Mais véu = foto mais apagada e texto mais legível.</span>
+                    </label>
+                    <label className="block">
+                      <span className="flex items-center justify-between text-sm font-semibold text-ink">
+                        Desfoque
+                        <span className="text-xs font-bold text-muted">{activeModel.photo.blur}px</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={12}
+                        step={1}
+                        value={activeModel.photo.blur}
+                        aria-label="Desfoque da foto de fundo"
+                        onChange={(e) =>
+                          updateModel({
+                            photo: { ...activeModel.photo!, blur: Number(e.target.value) },
+                          })
+                        }
+                        className="mt-1 w-full accent-[var(--accent)]"
+                      />
+                    </label>
+                  </div>
+                )}
+                {photoError && (
+                  <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm font-medium text-danger-ink">
+                    {photoError}
+                  </p>
+                )}
               </div>
             </section>
 

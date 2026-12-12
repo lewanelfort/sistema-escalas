@@ -215,3 +215,37 @@ ministério ativo. Para a Escola Sabatina, a cópia inclui o programa do
 culto anterior com programa (partes e responsáveis, sem duplicar parte
 já existente), e a aba do programa tem o botão próprio "Copiar
 programa do sábado anterior".
+
+## Foto de fundo, sugestão de função e aviso de conflito
+
+**Foto própria de fundo na folha** (issue #7, fase 2): além dos
+fundos prontos, o presidente sobe uma foto do aparelho como fundo da
+folha do ministério. A foto é reduzida/comprimida no navegador
+(maior lado ~1600px, JPEG, degraus de qualidade/tamanho até caber no
+teto de armazenamento) e salva no modelo por ministério neste
+aparelho, junto de fundo/adesivos/colagem — modelo antigo sem foto
+abre normal, "Restaurar padrão" e escolher um fundo pronto removem a
+foto, e em "Todos" cada folha tem a sua. Sliders de véu claro
+(0–90%, padrão 58%) e desfoque (0–12px, padrão 4px) mantêm a tabela
+legível; pré-visualização, impressão/PDF e PNG usam o mesmo desenho.
+Se o armazenamento do aparelho estiver cheio, a foto vale só para
+aquela impressão e a tela avisa em português.
+
+**Sugestão de função ao escalar**: o campo de função na Presidência
+sugere as funções já usadas naquele ministério
+(`GET /api/assignments/roles`), ordenadas por frequência e recência,
+busca sem diferenciar maiúsculas/acentos. As grafias são agrupadas
+sem acento/caixa e a sugestão usa a mais usada — "violao" não vira
+coluna nova ao lado de "Violão"; inclusive ao salvar, o backend
+normaliza para a grafia canônica se a função já existe. Função nova
+continua permitida. Presidente comum só vê funções do próprio
+ministério; coordenadora e admin, de qualquer ministério ativo.
+
+**Aviso de conflito**: escalar alguém que já serve em outro
+ministério no mesmo culto mostra aviso ("já está escalado em
+Recepção (Porta) neste culto") com confirmação — **não bloqueia**,
+porque às vezes é intencional. A informação vem do backend
+(`GET /api/assignments/conflicts` antes de escalar e campo
+`conflicts` na resposta/lista), só com ministério e função, sem
+telefone. Na lista de escalados, quem tem conflito ganha o selo
+discreto "Também em {ministério}".

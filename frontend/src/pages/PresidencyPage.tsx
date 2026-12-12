@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CalendarDays, Copy, MessageCircle, Plus, Trash2, UserPlus, Users } from 'lucide-react';
 import { api } from '../api/client';
@@ -27,12 +27,14 @@ import type { MinistryOut } from '../types/admin';
 import { MinistryBadge } from '../components/MinistryBadge';
 import { ProgramTab } from './ProgramTab';
 import type {
+  AssignmentConflict,
   AssignmentOut,
   AssignmentPayload,
   AssignmentPoints,
   CopyPreviousOut,
   DailyPointsOut,
   MinistryVolunteerOut,
+  RoleSuggestion,
   ServiceOut,
   VolunteerOut,
   VolunteerPayload,
@@ -59,6 +61,14 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
   const [busy, setBusy] = useState(false);
   const [toRemove, setToRemove] = useState<AssignmentOut | null>(null);
   const [confirmCopy, setConfirmCopy] = useState(false);
+  const [roleSuggestions, setRoleSuggestions] = useState<RoleSuggestion[]>([]);
+  const [pendingConflict, setPendingConflict] = useState<{
+    volunteerId: number;
+    volunteerName: string;
+    roleName: string;
+    pts: AssignmentPoints;
+    conflicts: AssignmentConflict[];
+  } | null>(null);
 
   const service = services.find((s) => String(s.id) === serviceId) ?? null;
   const serviceIdNum = service?.id ?? null;
@@ -79,6 +89,15 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
       .then((res) => setMembers(res.data))
       .catch((err) => setError(apiErrorMessage(err, 'Não foi possível carregar a equipe.')));
   }, [ministryId]);
+
+  const loadRoleSuggestions = useCallback(() => {
+    api
+      .get<RoleSuggestion[]>('/api/assignments/roles', { params: { ministry_id: ministryId } })
+      .then((res) => setRoleSuggestions(res.data))
+      .catch(() => setRoleSuggestions([]));
+  }, [ministryId]);
+
+  useEffect(loadRoleSuggestions, [loadRoleSuggestions]);
 
   const loadAssignments = useCallback(
     async (sid: number, date: string) => {
@@ -108,12 +127,35 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
     loadAssignments(serviceIdNum, serviceDate);
   }, [serviceIdNum, serviceDate, loadAssignments]);
 
-  async function addAssignment(volunteerId: number, roleName: string, pts: AssignmentPoints) {
-    if (serviceIdNum === null || serviceDate === null) return;
+  async function addAssignment(
+    volunteerId: number,
+    roleName: string,
+    pts: AssignmentPoints,
+    force = false,
+  ): Promise<boolean> {
+    if (serviceIdNum === null || serviceDate === null) return false;
     setBusy(true);
     setError(null);
     setSuccess(null);
     try {
+      if (!force) {
+        // Aviso de conflito (não bloqueia): já serve em outro
+        // ministério neste culto? Presidente confirma e escala mesmo.
+        const res = await api.get<AssignmentConflict[]>('/api/assignments/conflicts', {
+          params: { service_id: serviceIdNum, volunteer_id: volunteerId, ministry_id: ministryId },
+        });
+        if (res.data.length > 0) {
+          const member = members.find((m) => m.volunteer_id === volunteerId);
+          setPendingConflict({
+            volunteerId,
+            volunteerName: member?.volunteer.full_name ?? 'Este voluntário',
+            roleName,
+            pts,
+            conflicts: res.data,
+          });
+          return false;
+        }
+      }
       const payload: AssignmentPayload = {
         service_id: serviceIdNum,
         ministry_id: ministryId,
@@ -121,11 +163,21 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
         role_name: roleName.trim(),
         points: pts,
       };
-      await api.post('/api/assignments', payload);
-      setSuccess('Voluntário escalado com sucesso.');
+      const created = await api.post<AssignmentOut>('/api/assignments', payload);
+      const conflicts = created.data.conflicts ?? [];
+      setSuccess(
+        conflicts.length > 0
+          ? `Voluntário escalado. Atenção: também está em ${conflicts
+              .map((c) => `${c.ministry_name} (${c.role_name})`)
+              .join(', ')} neste culto.`
+          : 'Voluntário escalado com sucesso.',
+      );
       await loadAssignments(serviceIdNum, serviceDate);
+      loadRoleSuggestions();
+      return true;
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao adicionar à escala.'));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -162,6 +214,7 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
         setSuccess(parts.join(' · ') + '.');
       }
       await loadAssignments(serviceIdNum, serviceDate);
+      loadRoleSuggestions();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao copiar a escala anterior.'));
     } finally {
@@ -239,6 +292,16 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
                         <p className="text-sm text-muted">
                           {a.role_name} · {a.points} {a.points === 1 ? 'ponto' : 'pontos'}
                         </p>
+                        {(a.conflicts?.length ?? 0) > 0 && (
+                          <p
+                            className="mt-1 inline-block rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn-ink"
+                            title={`Também escalado neste culto em: ${a.conflicts!
+                              .map((c) => `${c.ministry_name} (${c.role_name})`)
+                              .join(', ')}`}
+                          >
+                            Também em {a.conflicts!.map((c) => c.ministry_name).join(', ')}
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         {link ? (
@@ -274,7 +337,7 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
             )}
           </div>
 
-          <AssignForm members={members} points={points} busy={busy} onSubmit={addAssignment} />
+          <AssignForm members={members} points={points} busy={busy} roleSuggestions={roleSuggestions} onSubmit={addAssignment} />
         </>
       )}
 
@@ -287,6 +350,24 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
           busy={busy}
           onCancel={() => setConfirmCopy(false)}
           onConfirm={copyPrevious}
+        />
+      )}
+
+      {pendingConflict && (
+        <ConfirmDialog
+          title="Já escalado em outro ministério"
+          confirmLabel="Escalar mesmo assim"
+          busyLabel="Escalando..."
+          message={`${pendingConflict.volunteerName} já está escalado em ${pendingConflict.conflicts
+            .map((c) => `${c.ministry_name} (${c.role_name})`)
+            .join(', ')} neste culto. Escalar também em ${ministryName} como "${pendingConflict.roleName}"?`}
+          busy={busy}
+          onCancel={() => setPendingConflict(null)}
+          onConfirm={async () => {
+            const pending = pendingConflict;
+            setPendingConflict(null);
+            await addAssignment(pending.volunteerId, pending.roleName, pending.pts, true);
+          }}
         />
       )}
 
@@ -305,28 +386,137 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
   );
 }
 
+function normalizeText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Campo de função com sugestões do histórico do ministério.
+ * Escolher uma sugestão usa a grafia já existente (não duplica
+ * coluna na folha); digitar função nova continua permitido.
+ */
+function RoleField({
+  value,
+  onChange,
+  suggestions,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  suggestions: RoleSuggestion[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const listId = useRef(`funcoes-${Math.random().toString(36).slice(2, 8)}`).current;
+  const query = normalizeText(value);
+  const filtered = suggestions
+    .filter((s) => !query || normalizeText(s.role_name).includes(query))
+    .slice(0, 8);
+  const showList = open && filtered.length > 0;
+
+  function choose(role: string) {
+    onChange(role);
+    setOpen(false);
+    setHighlight(-1);
+  }
+
+  return (
+    <div className="relative">
+      <input
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+          setHighlight(-1);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && filtered.length > 0) {
+            e.preventDefault();
+            setOpen(true);
+            setHighlight((h) => Math.min(filtered.length - 1, h + 1));
+          } else if (e.key === 'ArrowUp' && filtered.length > 0) {
+            e.preventDefault();
+            setHighlight((h) => Math.max(-1, h - 1));
+          } else if (e.key === 'Enter' && showList && highlight >= 0) {
+            e.preventDefault();
+            choose(filtered[highlight].role_name);
+          } else if (e.key === 'Escape') {
+            setOpen(false);
+            setHighlight(-1);
+          }
+        }}
+        maxLength={255}
+        placeholder="Ex.: Violão, Câmera 1"
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-activedescendant={highlight >= 0 ? `${listId}-${highlight}` : undefined}
+        aria-label="Função"
+        className={inputClass}
+      />
+      {showList && (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Funções já usadas neste ministério"
+          className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-2xl border border-line bg-surface p-1 shadow-card"
+        >
+          {filtered.map((suggestion, i) => (
+            <li key={suggestion.role_name} id={`${listId}-${i}`} role="option" aria-selected={i === highlight}>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(suggestion.role_name)}
+                onMouseEnter={() => setHighlight(i)}
+                className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${
+                  i === highlight ? 'bg-surface-2 text-ink' : 'text-ink hover:bg-surface-2'
+                }`}
+              >
+                <span className="font-semibold">{suggestion.role_name}</span>
+                <span className="text-xs text-faint">
+                  {suggestion.uses} {suggestion.uses === 1 ? 'vez' : 'vezes'}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function AssignForm({
   members,
   points,
   busy,
+  roleSuggestions,
   onSubmit,
 }: {
   members: MinistryVolunteerOut[];
   points: Map<number, number>;
   busy: boolean;
-  onSubmit: (volunteerId: number, roleName: string, pts: AssignmentPoints) => void;
+  roleSuggestions: RoleSuggestion[];
+  onSubmit: (volunteerId: number, roleName: string, pts: AssignmentPoints) => Promise<boolean>;
 }) {
   const [volunteerId, setVolunteerId] = useState('');
   const [roleName, setRoleName] = useState('');
   const [pts, setPts] = useState<AssignmentPoints>(1);
   const [formError, setFormError] = useState<string | null>(null);
 
-  function handle(e: FormEvent) {
+  async function handle(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
     if (!volunteerId) return setFormError('Selecione um voluntário.');
     if (!roleName.trim()) return setFormError('Informe a função (ex.: Violão, Câmera 1).');
-    onSubmit(Number(volunteerId), roleName, pts);
+    // Só limpa se escalou de verdade (aviso de conflito mantém o formulário).
+    const added = await onSubmit(Number(volunteerId), roleName, pts);
+    if (!added) return;
     setRoleName('');
     setVolunteerId('');
     setPts(1);
@@ -353,13 +543,7 @@ function AssignForm({
           </Field>
         </div>
         <Field label="Função">
-          <input
-            value={roleName}
-            onChange={(e) => setRoleName(e.target.value)}
-            maxLength={255}
-            placeholder="Ex.: Violão, Câmera 1"
-            className={inputClass}
-          />
+          <RoleField value={roleName} onChange={setRoleName} suggestions={roleSuggestions} />
         </Field>
         <Field label="Peso (pontos)">
           <select value={pts} onChange={(e) => setPts(Number(e.target.value) as AssignmentPoints)} className={inputClass}>
@@ -369,6 +553,11 @@ function AssignForm({
           </select>
         </Field>
       </div>
+      {roleSuggestions.length > 0 && (
+        <p className="-mt-2 text-xs text-faint">
+          Toque no campo de função para reutilizar uma função já usada neste ministério.
+        </p>
+      )}
       <div className="flex justify-end">
         <button type="submit" disabled={busy || members.length === 0} className={primaryButton}>
           <Plus size={16} /> {busy ? 'Adicionando...' : 'Adicionar'}
