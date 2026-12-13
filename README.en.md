@@ -6,7 +6,7 @@ A volunteer scheduling system for church ministries: ministries, volunteers, ser
 
 **Live at https://escala-viva.onrender.com**, in production with real ministry leaders.
 
-> Note: the app runs on a free Render instance, so the first load after a period of inactivity can take about 30 seconds to wake up.
+> Note: the app runs on a free Render instance, so after about 15 minutes of inactivity the service sleeps and the first load can take about a minute to wake up.
 
 ## Screenshots
 
@@ -90,13 +90,15 @@ docker compose up --build
 
 The `.env` file holds local credentials (database, JWT key, and the seeded admin user) and is **not** version-controlled; `.env.example` only lists the variable names with fictional values. On first startup the tables are created automatically and the seed creates the admin user defined in `.env` and the base ministries (Music, Media, and Welcome). Sample volunteers and services are only added with `SEED_DEMO=true`, for local demos; in production the default is `false`, with no fictional data. Restarting doesn't duplicate anything or overwrite a password already changed through the **Change password** screen.
 
+Tests: pytest — 24 tests covering the core scheduling rules (daily points limit, conflict warnings, role normalization, phone validation, permissions). Run with `cd backend && pip install -r requirements-dev.txt && pytest`.
+
 ## Deployment (production)
 
 Live at **https://escala-viva.onrender.com**, hosted on **Render (free) + Neon (free PostgreSQL)**: a single service, with the root `Dockerfile` building the frontend and the backend serving both UI and API at the same address, an external database via `DATABASE_URL`, locked-down CORS, and a clean seed. `render.yaml` describes the service, and every push to `main` triggers an automatic deploy.
 
 Full step-by-step, including creating the first ministry president's account and making backups: [docs/deploy-render-neon.md](docs/deploy-render-neon.md) (in Portuguese).
 
-Known limitation at this stage: tables are created on first startup (`create_all`), which stands in for a formal migration tool for now. A fresh database and restarts work, but altering an existing table still requires a manual migration.
+Known limitation at this stage: there is no formal migration tool (such as Alembic). A fresh database is built with `create_all`, and a few targeted additive, idempotent migrations run at startup (for example, the Google sign-in columns). Any other change to an existing table still requires a manual migration.
 
 ## Status
 
@@ -113,4 +115,4 @@ Live at https://escala-viva.onrender.com and in real use at a local church since
 - [ ] Volunteer area, if there is demand (personal link, no account)
 - [ ] Automatic WhatsApp alerts, only if demand justifies it (official channel)
 
-The decisions behind these items are in [docs/decisoes.md](docs/decisoes.md) (in Portuguese).
+The decisions behind these items are summarized in English in [docs/decisions.en.md](docs/decisions.en.md); the full log is [docs/decisoes.md](docs/decisoes.md) (in Portuguese).

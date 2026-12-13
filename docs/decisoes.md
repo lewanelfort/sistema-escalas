@@ -1,11 +1,42 @@
 # Decisões de produto e design
 
-Registro das decisões já tomadas para as próximas versões, para o
-histórico do projeto contar não só o que mudou, mas por quê.
+Registro das decisões tomadas ao longo do projeto, para o histórico
+contar não só o que mudou, mas por quê. Resumo em inglês:
+[decisions.en.md](decisions.en.md).
+
+As decisões principais, em 30 segundos:
+
+- **Uso real primeiro, escopo depois**: o sistema está em uso numa
+  igreja local, com presidentes de ministério montando as próprias
+  escalas; área do voluntário, alertas automáticos e confirmação de
+  presença só entram com demanda real.
+- **Hospedagem grátis para o piloto**: Render (serviço único) + Neon
+  (PostgreSQL fora, porque o Postgres grátis do Render expira em 30
+  dias); o serviço dorme após ~15 minutos e leva ~1 minuto para
+  acordar — custo aceito e avisado.
+- **WhatsApp é botão, não automação**: a presidente envia do próprio
+  número com mensagem pronta; automação não oficial foi descartada
+  pelo risco de banimento.
+- **Login com Google com aprovação**: conta nova nasce pendente, sem
+  token e sem acesso, até o admin aprovar papel e ministério.
+- **Avisar, não bloquear**: conflito de escala gera aviso com
+  confirmação, porque às vezes a dupla escalação é intencional; e a
+  Escola Sabatina é o ministério coordenador, único (além do admin)
+  que escala em qualquer ministério ativo.
+
+## Dados pessoais
+
+Telefone de voluntário é dado pessoal (LGPD): o cadastro é opcional,
+o número é validado e guardado normalizado em E.164, só admin e
+presidentes de ministério o veem (para o botão **Avisar** do
+WhatsApp) e ele nunca aparece na Escala Geral pública nem nas
+respostas de conflito.
 
 ## Escala geral: mês completo + detalhe por dia
 
-A escala geral vai ser dividida em duas partes: em cima, o calendário
+**Status: implementado.**
+
+A escala geral é dividida em duas partes: em cima, o calendário
 do mês completo, para enxergar de relance onde há culto, onde a
 equipe está completa e onde há buraco; embaixo, o detalhe por dia,
 com as fichas de cada culto. Clicar num dia do calendário mostra
@@ -31,6 +62,8 @@ de ministério, mas some na busca por nome).
 
 ## Download da escala: folha mensal por ministério
 
+**Status: implementado.**
+
 Baixar a escala gera a folha mensal de **um** ministério: uma página
 em tabela, dias nas linhas, funções nas colunas, nome de quem serve
 em cada célula — o papel que o presidente cola no mural ou manda no
@@ -50,6 +83,8 @@ nova área de impressão substitui a impressão antiga da lista.
 
 ## Área do voluntário: só com demanda
 
+**Status: aguardando demanda.**
+
 Hoje só admin e presidentes de ministério têm login; a escala geral
 cobre a consulta de quem serve. Conta de voluntário (cadastro, senha
 esquecida, confirmação, troca de turno, notificação) é um projeto
@@ -66,6 +101,8 @@ dados (a escalação tem só pontos de 1 a 3). Um carimbo de
 CONFIRMADO/PENDENTE só entra quando houver dado real por trás.
 
 ## WhatsApp: fase 1 é botão, não automação
+
+**Status: fase 1 implementada; fases seguintes aguardando demanda.**
 
 O telefone do voluntário já existia no cadastro, mas como texto livre.
 Para avisar pelo WhatsApp sem custo e sem risco, a fase 1 é um botão
@@ -90,8 +127,10 @@ pessoal fica fora: risco de banimento do número.
 
 ## Hospedagem: Render + Neon gratuitos para o primeiro teste
 
-A primeira usuária real é a diretora de música, como presidente do
-Louvor, acessando do celular. Para esse teste o custo precisa ser zero
+**Status: implementado.**
+
+As primeiras usuárias reais são presidentes de ministério,
+acessando do celular. Para esse uso o custo precisa ser zero
 e o atrito mínimo: Render free roda o serviço único (tela + API no
 mesmo endereço, deploy a cada push na `main`) e o Neon free guarda o
 PostgreSQL sem prazo de expiração — o Postgres grátis do Render expira
@@ -102,8 +141,9 @@ acesso; isso foi aceito para o teste e avisado a quem usa.
 Decisões do pacote pré-lançamento:
 
 - Banco nasce sozinho (`create_all` + seed na subida), sem ferramenta
-  formal de migração nesta fase; alterar tabela existente depois exige
-  migração manual ou adotar o Alembic.
+  formal de migração (Alembic) nesta fase; mudanças pontuais entram
+  como migrações aditivas e idempotentes na subida, e qualquer outra
+  alteração em tabela existente exige migração manual.
 - Seed de produção cria só admin e ministérios base; dados fictícios
   apenas com `SEED_DEMO=true`. Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD` e sem
   admin no banco, a subida falha com mensagem clara em vez de criar
@@ -119,6 +159,8 @@ manutenção própria). Como o banco já fica separado no Neon, migrar é
 trocar o `DATABASE_URL`.
 
 ## Login com Google com aprovação
+
+**Status: implementado.**
 
 Presidente de ministério é quem mais sofre com senha temporária ditada e
 esquecida. O login com Google (Google Identity Services) resolve sem
@@ -142,6 +184,8 @@ Decisões de implementação:
   trocar senha recebe erro claro em português, em vez de quebrar.
 
 ## Ministérios oficiais IASD e Escola Sabatina coordenadora
+
+**Status: implementado.**
 
 O sistema nasceu com Louvor (hoje Ministério da Música), Mídia e Recepção, mas a igreja local tem
 departamentos oficiais. O seed agora traz o catálogo da IASD (Escola
@@ -171,13 +215,17 @@ Escala Geral e vira as colunas da folha mensal da Escola Sabatina.
 Logos oficiais dos ministérios foram baixadas da página oficial de
 downloads da IASD (https://downloads.adventistas.org/pt/kits/logotipos/),
 recortadas e otimizadas, embutidas como data URI
-(`frontend/src/assets/ministryLogos.ts`). Ministérios sem logo oficial
-na página (Recepção, Diaconato, Ancionato, Comunicação, Música,
-Secretaria, Tesouraria, ASA e Criança — esta só via Lingo) usam o
-selo do sistema (inicial + cor), e o admin pode subir a logo oficial
-de qualquer ministério na tela de ministérios.
+(`frontend/src/assets/ministryLogos.ts`); as que não estavam na página
+(Música, Criança, Comunicação, Secretaria, Tesouraria e ASA) vieram de
+arquivos oficiais enviados depois e passaram pelo mesmo tratamento.
+Hoje são 18 logos oficiais embutidas; só Recepção, Diaconato,
+Ancionato e a Mídia legada usam o selo do sistema (inicial + cor), e o
+admin pode subir a logo oficial de qualquer ministério na tela de
+ministérios.
 
 ## Colagem arrastável na folha mensal
+
+**Status: implementado.**
 
 A folha personalizável ganhou colagem livre (issue #7, fase 3): paleta
 de emojis por tema (fé, música, mídia, recepção, celebração) e
@@ -198,6 +246,8 @@ mesmo desenho da pré-visualização, sem marca de seleção.
 
 ## Cultos recorrentes e copiar escala anterior
 
+**Status: implementado.**
+
 **Gerar cultos do mês** (Admin → Eventos): nome, um ou mais dias da
 semana, mês/ano e horário (término opcional), com pré-visualização
 das datas. A geração é idempotente no backend
@@ -217,6 +267,8 @@ já existente), e a aba do programa tem o botão próprio "Copiar
 programa do sábado anterior".
 
 ## Foto de fundo, sugestão de função e aviso de conflito
+
+**Status: implementado.**
 
 **Foto própria de fundo na folha** (issue #7, fase 2): além dos
 fundos prontos, o presidente sobe uma foto do aparelho como fundo da

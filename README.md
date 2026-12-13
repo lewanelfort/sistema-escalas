@@ -131,6 +131,8 @@ local; em produção o padrão é `false`, sem dados fictícios. Reiniciar
 não duplica nada nem sobrescreve senha já trocada pela tela
 **Trocar senha**.
 
+Testes: pytest — 24 testes das regras centrais da escala (limite diário de pontos, aviso de conflito, normalização de função, validação de telefone, permissões). Rode com `cd backend && pip install -r requirements-dev.txt && pytest`.
+
 ## Deploy (produção)
 
 No ar em **https://escala-viva.onrender.com**, hospedado em **Render (grátis) + Neon (PostgreSQL grátis)**:
@@ -142,9 +144,10 @@ serviço e cada push na `main` faz deploy automático.
 Passo a passo completo, incluindo criar a conta da primeira presidente
 de ministério e fazer backup: [docs/deploy-render-neon.md](docs/deploy-render-neon.md).
 
-Limite conhecido desta fase: as tabelas são criadas na primeira subida
-(`create_all`), o que substitui uma ferramenta formal de migração por
-enquanto — banco novo e reinícios funcionam, mas alterar uma tabela já
+Limite conhecido desta fase: não há ferramenta formal de migração
+(como o Alembic). Banco novo nasce com `create_all` e algumas
+migrações aditivas e idempotentes rodam na subida (por exemplo, as
+colunas do login com Google); qualquer outra alteração em tabela já
 existente ainda exige migração manual.
 
 ## Status
@@ -168,4 +171,5 @@ ministérios da igreja ativados no catálogo oficial. O
 - [ ] Alertas automáticos de WhatsApp, só se a demanda justificar (canal oficial)
 
 As decisões por trás desses itens estão em
-[docs/decisoes.md](docs/decisoes.md).
+[docs/decisoes.md](docs/decisoes.md) (resumo em inglês em
+[docs/decisions.en.md](docs/decisions.en.md)).
