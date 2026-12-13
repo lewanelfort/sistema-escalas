@@ -1,10 +1,18 @@
 # Escala Viva
 
+*Volunteer scheduling for church ministries (Seventh-day Adventist —
+IASD), in production with real users. The Sabbath School (Escola
+Sabatina) coordinator builds the Saturday-morning program across
+ministries.*
+
 Sistema de escalas de voluntários de uma igreja: ministérios,
 voluntários, cultos/eventos e quem serve em cada um, com pontos por
 escalação e uma escala geral para consulta e impressão.
 
-No ar em https://escala-viva.onrender.com
+**No ar:** https://escala-viva.onrender.com/escala-geral — a escala
+geral é pública, sem login. Hospedagem gratuita (Render) dorme após
+um tempo sem uso: o primeiro acesso pode levar ~1 minuto para acordar
+(*first load may take ~1 min on the free tier*).
 
 ## Exemplos
 
@@ -139,8 +147,10 @@ existente ainda exige migração manual.
 
 ## Status
 
-No ar desde 11/12/2026 em https://escala-viva.onrender.com, em teste
-com a primeira presidente de ministério. O
+No ar desde 11/12/2026 em https://escala-viva.onrender.com, em uso
+real na igreja local: presidentes de ministério aprovadas (Música e
+Escola Sabatina, esta como coordenadora do programa de sábado) e os
+ministérios da igreja ativados no catálogo oficial. O
 `docker-compose.yml` continua sendo o ambiente de desenvolvimento
 (Vite dev server e `uvicorn --reload`).
 
