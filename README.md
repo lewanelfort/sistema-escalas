@@ -4,6 +4,28 @@ Sistema de escalas de voluntários de uma igreja: ministérios,
 voluntários, cultos/eventos e quem serve em cada um, com pontos por
 escalação e uma escala geral para consulta e impressão.
 
+No ar em https://escala-viva.onrender.com
+
+## Exemplos
+
+Dados fictícios, só para ilustrar as telas.
+
+![Escala Geral: calendário do mês](docs/screenshots/escala-geral.svg)
+
+*Escala Geral — calendário do mês, com culto sem escalados visível como buraco a preencher.*
+
+![Folha mensal do Ministério da Música](docs/screenshots/folha-musica.svg)
+
+*Folha mensal em PDF/PNG, uma página por ministério, pronta para imprimir ou mandar no WhatsApp.*
+
+![Folha mensal da Escola Sabatina](docs/screenshots/folha-escola-sabatina.svg)
+
+*Escola Sabatina — as partes do programa de sábado como colunas, com o ministério responsável por cada uma.*
+
+![Editor de personalização da folha](docs/screenshots/editor-personalizacao.svg)
+
+*Editor da folha: fundo, foto própria e adesivos de colagem arrastáveis, nunca sobre a tabela.*
+
 ## O problema
 
 Montar a escala dos ministérios (louvor, mídia, recepção, crianças...)
