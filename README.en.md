@@ -10,7 +10,8 @@ A volunteer scheduling system for church ministries: ministries, volunteers, ser
 
 ## Screenshots
 
-Fictional data, for illustration only.
+Fictional data, for illustration only. The interface is in Portuguese,
+the language of the church that uses it; captions below are in English.
 
 ![General Schedule: monthly calendar](docs/screenshots/escala-geral.svg)
 
