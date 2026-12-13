@@ -1,5 +1,7 @@
 # Escala Viva
 
+[English version](README.en.md)
+
 *Volunteer scheduling for church ministries (Seventh-day Adventist —
 IASD), in production with real users. The Sabbath School (Escola
 Sabatina) coordinator builds the Saturday-morning program across
