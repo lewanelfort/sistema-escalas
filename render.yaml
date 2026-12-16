@@ -24,6 +24,11 @@ services:
       # Produção sem dados fictícios.
       - key: SEED_DEMO
         value: "false"
+      # Atrás do proxy do Render: confiar no X-Forwarded-For/-Proto
+      # para o rate limit do login e o HSTS (o processo não é
+      # alcançável direto, só pelo proxy).
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
       # Login com Google (opcional): Client ID OAuth Web do Google Cloud.
       # Sem preencher, o botão não aparece e nada quebra.
       - key: GOOGLE_CLIENT_ID

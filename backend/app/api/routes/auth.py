@@ -1,15 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
+from app.core import rate_limit
 from app.core.config import settings
 from app.core.google_auth import (
     GoogleTokenError,
     verify_google_access_token,
     verify_google_credential,
 )
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    verify_password,
+    verify_password_dummy,
+)
 from app.models import User, UserRole, UserStatus
 from app.schemas.schemas import (
     AuthConfigOut,
@@ -30,6 +36,22 @@ PENDING_DETAIL = (
 REJECTED_DETAIL = (
     "Seu pedido de acesso foi recusado. Fale com o administrador da igreja."
 )
+# Resposta única para e-mail inexistente, senha errada e conta só-Google:
+# distinguir os casos entregaria quais e-mails têm conta (enumeração).
+INVALID_LOGIN_DETAIL = "E-mail ou senha incorretos."
+RATE_LIMIT_DETAIL = (
+    "Muitas tentativas de login. Aguarde alguns minutos e tente de novo."
+)
+
+
+def _enforce_rate_limit(key: str) -> None:
+    wait = rate_limit.retry_after(key)
+    if wait is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=RATE_LIMIT_DETAIL,
+            headers={"Retry-After": str(wait)},
+        )
 
 
 def _token_out(user: User) -> TokenOut:
@@ -57,24 +79,35 @@ def auth_config():
 
 
 @router.post("/login", response_model=TokenOut)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    key = f"login:{rate_limit.client_ip(request)}:{email}"
+    _enforce_rate_limit(key)
     user = db.query(User).filter(User.email == payload.email).first()
-    if user is not None and not user.hashed_password:
+    if user is None or not user.hashed_password:
+        # Mesmo custo de uma verificação real, para o tempo de resposta
+        # não entregar se o e-mail existe ou se a conta é só-Google.
+        verify_password_dummy(payload.password)
+        rate_limit.record_failure(key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Esta conta entra com o Google. Use o botão Continuar com Google.",
+            detail=INVALID_LOGIN_DETAIL,
         )
-    if user is None or not verify_password(payload.password, user.hashed_password):
+    if not verify_password(payload.password, user.hashed_password):
+        rate_limit.record_failure(key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="E-mail ou senha incorretos.",
+            detail=INVALID_LOGIN_DETAIL,
         )
+    rate_limit.reset(key)
     _check_can_enter(user)
     return _token_out(user)
 
 
 @router.post("/google", response_model=GoogleAuthOut)
-def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
+def google_login(
+    payload: GoogleLoginRequest, request: Request, db: Session = Depends(get_db)
+):
     """Login com Google: conhecido/aprovado entra; novo fica pendente.
 
     E-mail verificado igual ao de usuário existente vincula a conta Google
@@ -85,6 +118,10 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Login com Google ainda não foi configurado.",
         )
+    # Sem e-mail antes de validar o token: o limite aqui é só por IP e
+    # conta apenas tokens inválidos (pendente/aprovado não é falha).
+    key = f"google:{rate_limit.client_ip(request)}"
+    _enforce_rate_limit(key)
     try:
         if payload.access_token:
             claims = verify_google_access_token(
@@ -95,10 +132,12 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
                 payload.credential, settings.GOOGLE_CLIENT_ID
             )
     except GoogleTokenError as exc:
+        rate_limit.record_failure(key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Não foi possível validar sua conta Google. Tente de novo.",
         ) from exc
+    rate_limit.reset(key)
 
     google_sub = str(claims["sub"])
     email = str(claims["email"]).strip().lower()

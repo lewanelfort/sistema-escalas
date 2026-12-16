@@ -35,6 +35,19 @@ class Settings(BaseSettings):
     # Em produção deve ficar false (padrão).
     SEED_DEMO: bool = False
 
+    # Documentação interativa da API (/docs, /redoc, /openapi.json).
+    # Desligada por padrão: em produção ela entrega o mapa de endpoints
+    # para qualquer visitante. Ligar só no dev local (ENABLE_API_DOCS=true).
+    ENABLE_API_DOCS: bool = False
+
+    # Confiar nos cabeçalhos X-Forwarded-For/-Proto do proxy da frente
+    # (Render/Cloudflare) para identificar o IP real no rate limit do
+    # login e decidir o HSTS. Só ligar atrás de um proxy que sobrescreve/
+    # acrescenta esses cabeçalhos e sem acesso direto ao processo —
+    # senão quem chama direto forja o IP e escapa do limite. No Render
+    # a variável RENDER=true já existe e ativa a confiança sozinha.
+    TRUST_PROXY_HEADERS: bool = False
+
     # Origens liberadas no CORS. Em produção o frontend é servido pelo
     # próprio backend (mesma origem), então isto só importa para o dev
     # local (Vite em outra porta). Aceita lista separada por vírgulas:

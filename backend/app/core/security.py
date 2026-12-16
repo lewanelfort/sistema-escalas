@@ -24,6 +24,18 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 
+# Hash bcrypt de um valor aleatório descartado, só para equalizar o tempo
+# de resposta do login quando o e-mail não existe (ou a conta é só-Google):
+# sem ele, a resposta rápida entregaria que não há senha para conferir
+# (enumeração de contas pelo relógio).
+_DUMMY_HASH = "$2b$12$k51dg0IFv/c7Jp6..wUXHeCf2kCfI0JcIyRys8QPdMaTzj5HPm1Hi"
+
+
+def verify_password_dummy(plain_password: str) -> None:
+    """Gasta o mesmo tempo de uma verificação real, sem aprovar ninguém."""
+    pwd_context.verify(plain_password, _DUMMY_HASH)
+
+
 def create_access_token(subject: str, role: str) -> str:
     """Gera um JWT. 'subject' deve ser o id do usuario como string."""
     now = datetime.now(timezone.utc)

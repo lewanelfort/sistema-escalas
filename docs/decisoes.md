@@ -315,3 +315,43 @@ comprimento estimado do conteúdo até caber na página (piso de
 largura fixa (data/culto/funções) e cabeçalho menor em folha larga
 evitam quebra de palavra no meio. Folha comum mantém a fonte de
 antes.
+
+## Blindagem contra varredura e força bruta
+
+**Status: implementado.**
+
+Pacote de endurecimento depois de revisar o que um pentest apontaria:
+
+- **Docs da API fechados em produção**: `/docs`, `/redoc` e
+  `/openapi.json` desligados por padrão; só religam com
+  `ENABLE_API_DOCS=true` no dev local. A documentação interativa é
+  útil para quem desenvolve e é o mapa de endpoints para quem varre.
+- **Rate limit no login**: 10 tentativas falhas em 15 minutos por
+  IP+e-mail (só IP no login Google, contando tokens inválidos) viram
+  `429` com `Retry-After`; sucesso zera o contador. Janela deslizante
+  em memória, sem dependência nova — a produção é uma instância só.
+  Limitação aceita: reinício zera a contagem e, com várias
+  instâncias, cada uma contaria separado. O IP real vem da última
+  entrada do `X-Forwarded-For`, e só atrás de proxy confiável
+  (`TRUST_PROXY_HEADERS=true` no Render, onde o processo não é
+  alcançável direto); sem isso vale o IP da conexão, para o cabeçalho
+  forjado não virar escape do limite.
+- **Headers de segurança** em todas as respostas: CSP desenhada para
+  o frontend real (script sem `unsafe-inline`/`unsafe-eval`, Google
+  liberado só para o login, hash do script inline de tema;
+  `style-src-attr 'unsafe-inline'` porque o React usa estilos
+  dinâmicos — o ponto mais aberto, restrito a atributos),
+  `frame-ancestors 'none'`/`X-Frame-Options: DENY`, `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy` mínima e HSTS só atrás de
+  HTTPS.
+- **Anti-enumeração**: e-mail inexistente, senha errada e conta
+  só-Google respondem idêntico (`401`, mesma mensagem), com
+  verificação contra hash falso para o tempo de resposta não
+  entregar a diferença. Perde-se a dica "esta conta entra com o
+  Google"; o botão do Google continua visível na tela de login.
+
+O que **continua** como limitação conhecida, decisão separada: o JWT
+fica no `localStorage`, válido por 8 horas e sem revogação ao trocar
+a senha. A correção completa (cookie `httpOnly` + revogação) mexe no
+fluxo de login inteiro e fica para quando houver demanda ou risco
+que justifique.
