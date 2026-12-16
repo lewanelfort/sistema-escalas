@@ -60,8 +60,3 @@ export interface ScheduleEvent {
   program_parts?: ProgramPart[];
 }
 
-export interface ScheduleFilters {
-  ministry_id?: number;
-  date_from?: string;
-  date_to?: string;
-}

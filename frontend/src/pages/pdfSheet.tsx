@@ -206,19 +206,28 @@ export function savePdfModel(ministryId: number, model: PdfMinistryModel): boole
   return storageSet(modelKey(ministryId), JSON.stringify(model));
 }
 
-/**
- * Reduz/comprime a logo no navegador (máx. 512px no maior lado).
- * PNG com transparência é preservado; se ficar grande demais, achata
- * sobre branco e vira JPEG. Rejeita com mensagem pronta para a tela.
- */
-export function processLogoFile(file: File): Promise<string> {
+interface ImageFileOptions {
+  types: string[];
+  maxBytes: number;
+  typeError: string;
+  sizeError: string;
+  readError: string;
+  tooBigError: string;
+  // Degraus de redução tentados em ordem até caber no teto de caracteres.
+  steps: { side: number; quality: number; preservePng?: boolean }[];
+  maxChars: number;
+  // Logo grande demais achata sobre branco antes de desistir.
+  flattenOnWhite?: boolean;
+}
+
+function processImageFile(file: File, options: ImageFileOptions): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!['image/png', 'image/jpeg'].includes(file.type)) {
-      reject(new Error('Escolha uma imagem PNG ou JPG.'));
+    if (!options.types.includes(file.type)) {
+      reject(new Error(options.typeError));
       return;
     }
-    if (file.size > 12 * 1024 * 1024) {
-      reject(new Error('Imagem muito grande. Escolha uma logo de até 12 MB.'));
+    if (file.size > options.maxBytes) {
+      reject(new Error(options.sizeError));
       return;
     }
     const url = URL.createObjectURL(file);
@@ -226,41 +235,60 @@ export function processLogoFile(file: File): Promise<string> {
     img.onload = () => {
       URL.revokeObjectURL(url);
       try {
-        const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
-        const w = Math.max(1, Math.round(img.naturalWidth * scale));
-        const h = Math.max(1, Math.round(img.naturalHeight * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('sem canvas');
-        ctx.drawImage(img, 0, 0, w, h);
-        let dataUrl = canvas.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9);
-        if (dataUrl.length > MAX_LOGO_CHARS) {
-          const flat = document.createElement('canvas');
-          flat.width = w;
-          flat.height = h;
-          const fctx = flat.getContext('2d');
-          if (!fctx) throw new Error('sem canvas');
-          fctx.fillStyle = '#ffffff';
-          fctx.fillRect(0, 0, w, h);
-          fctx.drawImage(img, 0, 0, w, h);
-          dataUrl = flat.toDataURL('image/jpeg', 0.85);
+        for (const step of options.steps) {
+          const scale = Math.min(1, step.side / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.max(1, Math.round(img.naturalWidth * scale));
+          const h = Math.max(1, Math.round(img.naturalHeight * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('sem canvas');
+          if (options.flattenOnWhite && step === options.steps[options.steps.length - 1] && options.steps.length > 1) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const asPng = step.preservePng && file.type === 'image/png';
+          const dataUrl = canvas.toDataURL(asPng ? 'image/png' : 'image/jpeg', step.quality);
+          if (dataUrl.length <= options.maxChars) {
+            resolve(dataUrl);
+            return;
+          }
         }
-        if (dataUrl.length > MAX_LOGO_CHARS) {
-          reject(new Error('A logo continuou grande demais para guardar neste aparelho. Tente uma imagem menor ou mais simples.'));
-          return;
-        }
-        resolve(dataUrl);
+        reject(new Error(options.tooBigError));
       } catch {
-        reject(new Error('Não foi possível ler essa imagem. Tente outro arquivo PNG ou JPG.'));
+        reject(new Error(options.readError));
       }
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Não foi possível ler essa imagem. Tente outro arquivo PNG ou JPG.'));
+      reject(new Error(options.readError));
     };
     img.src = url;
+  });
+}
+
+/**
+ * Reduz/comprime a logo no navegador (máx. 512px no maior lado).
+ * PNG com transparência é preservado; se ficar grande demais, achata
+ * sobre branco e vira JPEG. Rejeita com mensagem pronta para a tela.
+ */
+export function processLogoFile(file: File): Promise<string> {
+  return processImageFile(file, {
+    types: ['image/png', 'image/jpeg'],
+    maxBytes: 12 * 1024 * 1024,
+    typeError: 'Escolha uma imagem PNG ou JPG.',
+    sizeError: 'Imagem muito grande. Escolha uma logo de até 12 MB.',
+    readError: 'Não foi possível ler essa imagem. Tente outro arquivo PNG ou JPG.',
+    tooBigError:
+      'A logo continuou grande demais para guardar neste aparelho. Tente uma imagem menor ou mais simples.',
+    steps: [
+      { side: 512, quality: 0.9, preservePng: true },
+      { side: 512, quality: 0.85 },
+    ],
+    maxChars: MAX_LOGO_CHARS,
+    flattenOnWhite: true,
   });
 }
 
@@ -270,56 +298,21 @@ export function processLogoFile(file: File): Promise<string> {
  * tamanho em degraus. Rejeita com mensagem pronta para a tela.
  */
 export function processPhotoFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      reject(new Error('Escolha uma foto PNG, JPG ou WebP.'));
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      reject(new Error('Foto muito grande. Escolha uma imagem de até 20 MB.'));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      try {
-        const steps: { side: number; quality: number }[] = [
-          { side: 1600, quality: 0.82 },
-          { side: 1280, quality: 0.78 },
-          { side: 1024, quality: 0.72 },
-          { side: 800, quality: 0.65 },
-        ];
-        for (const step of steps) {
-          const scale = Math.min(1, step.side / Math.max(img.naturalWidth, img.naturalHeight));
-          const w = Math.max(1, Math.round(img.naturalWidth * scale));
-          const h = Math.max(1, Math.round(img.naturalHeight * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) throw new Error('sem canvas');
-          ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', step.quality);
-          if (dataUrl.length <= MAX_PHOTO_CHARS) {
-            resolve(dataUrl);
-            return;
-          }
-        }
-        reject(
-          new Error(
-            'A foto continuou grande demais para guardar neste aparelho. Tente uma imagem menor ou mais simples.',
-          ),
-        );
-      } catch {
-        reject(new Error('Não foi possível ler essa foto. Tente outro arquivo PNG, JPG ou WebP.'));
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Não foi possível ler essa foto. Tente outro arquivo PNG, JPG ou WebP.'));
-    };
-    img.src = url;
+  return processImageFile(file, {
+    types: ['image/png', 'image/jpeg', 'image/webp'],
+    maxBytes: 20 * 1024 * 1024,
+    typeError: 'Escolha uma foto PNG, JPG ou WebP.',
+    sizeError: 'Foto muito grande. Escolha uma imagem de até 20 MB.',
+    readError: 'Não foi possível ler essa foto. Tente outro arquivo PNG, JPG ou WebP.',
+    tooBigError:
+      'A foto continuou grande demais para guardar neste aparelho. Tente uma imagem menor ou mais simples.',
+    steps: [
+      { side: 1600, quality: 0.82 },
+      { side: 1280, quality: 0.78 },
+      { side: 1024, quality: 0.72 },
+      { side: 800, quality: 0.65 },
+    ],
+    maxChars: MAX_PHOTO_CHARS,
   });
 }
 
@@ -735,8 +728,11 @@ export function PdfEmptySheet({
   return <PdfSheet sheet={sheet} monthText={monthText} model={DEFAULT_MODEL} identity={identity} />;
 }
 
-const DESIGN_WIDTH = 1077; // área imprimível do A4 paisagem c/ margem de 6mm (285mm) a 96dpi
-const DESIGN_HEIGHT = 748; // 198mm a 96dpi
+// Fonte única das dimensões da folha: collage.ts (área imprimível do
+// A4 paisagem com margem de 6mm). O CSS repete os valores em px porque
+// folha de estilo não importa constante; mudar aqui exige mudar lá.
+const DESIGN_WIDTH = SHEET_WIDTH;
+const DESIGN_HEIGHT = SHEET_HEIGHT;
 
 /** Pré-visualização escalada da folha, com zoom opcional. */
 function ScaledPreview({ children, label, interactive }: { children: React.ReactNode; label: string; interactive?: boolean }) {

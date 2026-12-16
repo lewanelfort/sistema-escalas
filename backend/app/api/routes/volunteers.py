@@ -1,5 +1,5 @@
 from datetime import date
-from typing import List, Optional
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func
@@ -19,36 +19,12 @@ def _get_volunteer_or_404(db: Session, volunteer_id: int) -> Volunteer:
     return volunteer
 
 
-def points_on_date(db: Session, volunteer_id: int, target_date: date) -> int:
-    """Soma os pontos do voluntário em todos os ministérios no dia informado."""
-    total = (
-        db.query(func.coalesce(func.sum(Assignment.points), 0))
-        .join(ServiceEvent, ServiceEvent.id == Assignment.service_id)
-        .filter(Assignment.volunteer_id == volunteer_id, ServiceEvent.service_date == target_date)
-        .scalar()
-    )
-    return int(total or 0)
-
-
 @router.get("", response_model=List[VolunteerOut])
 def list_volunteers(
-    search: Optional[str] = Query(None, description="Busca parcial pelo nome completo"),
-    date_filter: Optional[date] = Query(None, alias="date", description="Inclui pontos acumulados nesta data (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
     _: User = Depends(require_president_or_admin),
 ):
-    query = db.query(Volunteer)
-    if search:
-        query = query.filter(Volunteer.full_name.ilike(f"%{search}%"))
-    volunteers = query.order_by(Volunteer.full_name).all()
-
-    results: List[VolunteerOut] = []
-    for volunteer in volunteers:
-        out = VolunteerOut.model_validate(volunteer)
-        if date_filter is not None:
-            out.points_on_date = points_on_date(db, volunteer.id, date_filter)
-        results.append(out)
-    return results
+    return db.query(Volunteer).order_by(Volunteer.full_name).all()
 
 
 @router.get("/daily-points", response_model=List[DailyPointsOut])
@@ -74,15 +50,6 @@ def daily_points(
         DailyPointsOut(volunteer_id=vid, full_name=name, total_points=int(total or 0))
         for vid, name, total in rows
     ]
-
-
-@router.get("/{volunteer_id}", response_model=VolunteerOut)
-def get_volunteer(
-    volunteer_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(require_admin),
-):
-    return _get_volunteer_or_404(db, volunteer_id)
 
 
 @router.post("", response_model=VolunteerOut, status_code=status.HTTP_201_CREATED)

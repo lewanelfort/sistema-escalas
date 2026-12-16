@@ -6,7 +6,6 @@ export interface VolunteerOut {
   phone: string | null;
   notes: string | null;
   is_active: boolean;
-  points_on_date?: number; // presente quando GET /api/volunteers recebe ?date=YYYY-MM-DD
 }
 
 export interface VolunteerPayload {
@@ -21,10 +20,6 @@ export interface MinistryVolunteerOut {
   ministry_id: number;
   volunteer_id: number;
   volunteer: VolunteerOut;
-}
-
-export interface MinistryVolunteerPayload {
-  volunteer_id: number;
 }
 
 export interface ServiceOut {

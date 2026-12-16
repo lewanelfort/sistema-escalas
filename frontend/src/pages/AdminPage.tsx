@@ -50,7 +50,7 @@ const ROLE_BADGE: Record<AdminRole, string> = {
 };
 
 
-function MinistriesTab({ onChanged }: { onChanged: () => void }) {
+function MinistriesTab() {
   const [items, setItems] = useState<MinistryOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +85,6 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
       setSuccess(id ? 'Ministério atualizado com sucesso.' : 'Ministério criado com sucesso.');
       setEditing(null);
       await load();
-      onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao salvar o ministério.'));
     } finally {
@@ -101,7 +100,6 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
       setSuccess('Ministério excluído com sucesso.');
       setToDelete(null);
       await load();
-      onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao excluir o ministério.'));
     } finally {
@@ -116,7 +114,6 @@ function MinistriesTab({ onChanged }: { onChanged: () => void }) {
       await api.put(`/api/ministries/${m.id}`, { is_active: !m.is_active });
       setSuccess(m.is_active ? `${m.name} desativado.` : `${m.name} ativado.`);
       await load();
-      onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao mudar o status do ministério.'));
     } finally {
@@ -1186,7 +1183,7 @@ function VolunteerForm({
 }
 
 
-function EventsTab({ onChanged }: { onChanged: () => void }) {
+function EventsTab() {
   const [items, setItems] = useState<ServiceEventOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1226,7 +1223,6 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
       setSuccess(id ? 'Evento atualizado com sucesso.' : 'Evento criado com sucesso.');
       setEditing(null);
       await load();
-      onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao salvar o evento.'));
     } finally {
@@ -1248,7 +1244,6 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
       );
       setGenerating(false);
       await load();
-      onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao gerar os cultos do mês.'));
     } finally {
@@ -1264,7 +1259,6 @@ function EventsTab({ onChanged }: { onChanged: () => void }) {
       setSuccess('Evento excluído com sucesso.');
       setToDelete(null);
       await load();
-      onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'Erro ao excluir o evento.'));
     } finally {
@@ -1615,8 +1609,6 @@ function RecurringForm({
 
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('ministries');
-  const [, setVersion] = useState(0);
-  const bump = () => setVersion((v) => v + 1);
 
   return (
     <div className="space-y-6">
@@ -1628,10 +1620,10 @@ export default function AdminPage() {
 
       <SegmentedTabs tabs={TABS} active={tab} onChange={setTab} ariaLabel="Seções da administração" />
 
-      {tab === 'ministries' && <MinistriesTab onChanged={bump} />}
+      {tab === 'ministries' && <MinistriesTab />}
       {tab === 'users' && <UsersTab />}
       {tab === 'volunteers' && <VolunteersTab />}
-      {tab === 'events' && <EventsTab onChanged={bump} />}
+      {tab === 'events' && <EventsTab />}
     </div>
   );
 }

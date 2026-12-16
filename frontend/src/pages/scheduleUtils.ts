@@ -1,4 +1,5 @@
 import type { Ministry, MinistryGroup, ProgramPart, ScheduleEvent } from '../types';
+import { SHEET_HEIGHT, SHEET_WIDTH } from './collage';
 
 /*
  * Lógica pura da Escala Geral (calendário do mês, detalhe por dia e
@@ -325,7 +326,7 @@ export function sheetTableFontRem(sheet: MinistrySheet): number {
   // − padding da caixa da tabela (20px). Colunas nas larguras fixas
   // do colgroup da folha (muitas colunas: data 11% + culto 12%;
   // folha comum: 14% + 14% para data/hora e título caberem).
-  const innerWidth = 989;
+  const innerWidth = SHEET_WIDTH - 88;
   const manyCols = sheet.roles.length >= 6;
   const datePct = manyCols ? 0.11 : 0.14;
   const cultoPct = manyCols ? 0.12 : 0.14;
@@ -338,7 +339,7 @@ export function sheetTableFontRem(sheet: MinistrySheet): number {
   ];
   // Altura útil da tabela: folha 748px − paddings/cabeçalho/rodapé,
   // com folga para bordas e arredondamentos do navegador.
-  const availableHeight = 495;
+  const availableHeight = SHEET_HEIGHT - 253;
 
   const estimatedHeight = (fontRem: number): number => {
     const fontPx = fontRem * 16;

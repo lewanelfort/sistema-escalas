@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
-from app.core.security import get_password_hash
+from app.core.security import hash_password
 from app.models import Ministry, User, UserStatus
 from app.schemas.schemas import ApproveUserRequest, UserCreate, UserOut, UserUpdate
 
@@ -36,18 +36,13 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     return db.query(User).order_by(User.name).all()
 
 
-@router.get("/{user_id}", response_model=UserOut)
-def get_user(user_id: int, db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    return _get_user_or_404(db, user_id)
-
-
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(payload: UserCreate, db: Session = Depends(get_db), _: User = Depends(require_admin)):
     _validate_ministry_link(db, payload.role, payload.ministry_id)
     user = User(
         name=payload.name,
         email=payload.email,
-        hashed_password=get_password_hash(payload.password),
+        hashed_password=hash_password(payload.password),
         role=payload.role,
         ministry_id=payload.ministry_id if payload.role == "PRESIDENT" else None,
         is_active=payload.is_active,
@@ -78,7 +73,7 @@ def update_user(
     _validate_ministry_link(db, new_role, new_ministry)
 
     if "password" in data:
-        user.hashed_password = get_password_hash(data.pop("password"))
+        user.hashed_password = hash_password(data.pop("password"))
     for field, value in data.items():
         setattr(user, field, value)
     if new_role != "PRESIDENT":

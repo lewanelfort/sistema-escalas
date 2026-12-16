@@ -87,7 +87,6 @@ export interface VolunteerOut {
   id: number;
   full_name: string;
   phone: string | null;
-  avatar_url: string | null;
   notes: string | null;
   is_active: boolean;
 }
@@ -95,7 +94,6 @@ export interface VolunteerOut {
 export interface VolunteerPayload {
   full_name: string;
   phone?: string | null;
-  avatar_url?: string | null;
   notes?: string | null;
   is_active?: boolean;
 }

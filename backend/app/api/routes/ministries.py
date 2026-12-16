@@ -31,15 +31,6 @@ def list_ministries(
     return query.order_by(Ministry.is_coordinator.desc(), Ministry.name).all()
 
 
-@router.get("/{ministry_id}", response_model=MinistryOut)
-def get_ministry(
-    ministry_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    return _get_ministry_or_404(db, ministry_id)
-
-
 @router.post("", response_model=MinistryOut, status_code=status.HTTP_201_CREATED)
 def create_ministry(
     payload: MinistryCreate,

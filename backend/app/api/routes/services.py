@@ -39,11 +39,6 @@ def list_services(db: Session = Depends(get_db), _: User = Depends(get_current_u
     return db.query(ServiceEvent).order_by(ServiceEvent.service_date, ServiceEvent.start_time).all()
 
 
-@router.get("/{service_id}", response_model=ServiceEventOut)
-def get_service(service_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    return _get_service_or_404(db, service_id)
-
-
 @router.post("", response_model=ServiceEventOut, status_code=status.HTTP_201_CREATED)
 def create_service(
     payload: ServiceEventCreate,

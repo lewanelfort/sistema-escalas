@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.database import SessionLocal
 from app.core.ministry_catalog import MINISTRY_CATALOG
 from app.core.security import hash_password
 from app.models import (
@@ -50,25 +49,21 @@ VOLUNTEERS = [
     {
         "full_name": "Ana Souza",
         "phone": "+55 11 90000-0001",
-        "avatar_url": "https://i.pravatar.cc/150?img=47",
         "notes": "Vocal principal",
     },
     {
         "full_name": "Bruno Lima",
         "phone": "+55 11 90000-0002",
-        "avatar_url": "https://i.pravatar.cc/150?img=12",
         "notes": "Teclado e violao",
     },
     {
         "full_name": "Carla Mendes",
         "phone": "+55 11 90000-0003",
-        "avatar_url": "https://i.pravatar.cc/150?img=32",
         "notes": "Operadora de mesa de som",
     },
     {
         "full_name": "Diego Ferreira",
         "phone": "+55 11 90000-0004",
-        "avatar_url": "https://i.pravatar.cc/150?img=68",
         "notes": "Acolhimento na porta principal",
     },
 ]
@@ -318,7 +313,3 @@ def seed_database(db: Session, demo: bool | None = None) -> None:
         _seed_services(db)
     db.commit()
 
-
-def run_seed() -> None:
-    with SessionLocal() as db:
-        seed_database(db)

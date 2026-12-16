@@ -1,7 +1,7 @@
 from datetime import date, time
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.phone import normalize_br_phone
 
@@ -21,7 +21,6 @@ class MinistryBrief(ORMBase):
     slug: Optional[str] = None
     color_hex: Optional[str] = None
     is_coordinator: bool = False
-    logo_data_url: Optional[str] = None
 
 
 class UserOut(ORMBase):
@@ -41,17 +40,9 @@ class AuthConfigOut(BaseModel):
 
 
 class GoogleLoginRequest(BaseModel):
-    """Botão customizado manda access_token; credential (ID token) é o
-    formato antigo, mantido por compatibilidade. Exatamente um dos dois."""
+    """Botão customizado manda o access_token do Google."""
 
-    credential: Optional[str] = Field(None, min_length=1)
-    access_token: Optional[str] = Field(None, min_length=1)
-
-    @model_validator(mode="after")
-    def _exactly_one(self):
-        if bool(self.credential) == bool(self.access_token):
-            raise ValueError("Envie credential ou access_token.")
-        return self
+    access_token: str = Field(..., min_length=1)
 
 
 class GoogleAuthOut(BaseModel):
@@ -163,7 +154,6 @@ class _PhoneValidator:
 class VolunteerCreate(_PhoneValidator, BaseModel):
     full_name: str = Field(..., min_length=1, max_length=255)
     phone: Optional[str] = Field(None, max_length=30)
-    avatar_url: Optional[str] = None
     notes: Optional[str] = None
     is_active: bool = True
 
@@ -171,7 +161,6 @@ class VolunteerCreate(_PhoneValidator, BaseModel):
 class VolunteerUpdate(_PhoneValidator, BaseModel):
     full_name: Optional[str] = Field(None, min_length=1, max_length=255)
     phone: Optional[str] = Field(None, max_length=30)
-    avatar_url: Optional[str] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
 
@@ -180,10 +169,8 @@ class VolunteerOut(ORMBase):
     id: int
     full_name: str
     phone: Optional[str] = None
-    avatar_url: Optional[str] = None
     notes: Optional[str] = None
     is_active: bool
-    points_on_date: Optional[int] = None  # preenchido apenas quando ?date= é informado
 
 
 class DailyPointsOut(BaseModel):

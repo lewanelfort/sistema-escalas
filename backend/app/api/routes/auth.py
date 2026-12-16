@@ -5,11 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, get_db
 from app.core import rate_limit
 from app.core.config import settings
-from app.core.google_auth import (
-    GoogleTokenError,
-    verify_google_access_token,
-    verify_google_credential,
-)
+from app.core.google_auth import GoogleTokenError, verify_google_access_token
 from app.core.security import (
     create_access_token,
     hash_password,
@@ -123,14 +119,9 @@ def google_login(
     key = f"google:{rate_limit.client_ip(request)}"
     _enforce_rate_limit(key)
     try:
-        if payload.access_token:
-            claims = verify_google_access_token(
-                payload.access_token, settings.GOOGLE_CLIENT_ID
-            )
-        else:
-            claims = verify_google_credential(
-                payload.credential, settings.GOOGLE_CLIENT_ID
-            )
+        claims = verify_google_access_token(
+            payload.access_token, settings.GOOGLE_CLIENT_ID
+        )
     except GoogleTokenError as exc:
         rate_limit.record_failure(key)
         raise HTTPException(

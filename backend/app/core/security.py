@@ -1,13 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import bcrypt
 import jwt
-from passlib.context import CryptContext
 
 from app.core.config import settings
 
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 class InvalidTokenError(Exception):
@@ -15,13 +14,16 @@ class InvalidTokenError(Exception):
 
 
 def hash_password(plain_password: str) -> str:
-    return pwd_context.hash(plain_password)
+    return bcrypt.hashpw(plain_password.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain_password: str, hashed_password: str | None) -> bool:
     if not hashed_password:
         return False
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    except ValueError:
+        return False
 
 
 # Hash bcrypt de um valor aleatório descartado, só para equalizar o tempo
@@ -33,7 +35,7 @@ _DUMMY_HASH = "$2b$12$k51dg0IFv/c7Jp6..wUXHeCf2kCfI0JcIyRys8QPdMaTzj5HPm1Hi"
 
 def verify_password_dummy(plain_password: str) -> None:
     """Gasta o mesmo tempo de uma verificação real, sem aprovar ninguém."""
-    pwd_context.verify(plain_password, _DUMMY_HASH)
+    bcrypt.checkpw(plain_password.encode(), _DUMMY_HASH.encode())
 
 
 def create_access_token(subject: str, role: str) -> str:
@@ -59,4 +61,3 @@ def decode_access_token(token: str) -> dict[str, Any]:
     except jwt.PyJWTError as exc:
         raise InvalidTokenError(str(exc)) from exc
 
-get_password_hash = hash_password

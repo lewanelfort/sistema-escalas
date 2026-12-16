@@ -115,11 +115,12 @@ def _conflicts(
     ]
 
 
-def _require_manageable_active_ministry(db: Session, user: User, ministry_id: int) -> Ministry:
+def _require_manageable_active_ministry(
+    db: Session, user: User, ministry_id: int, forbidden_detail: str
+) -> Ministry:
     if not can_manage_ministry(db, user, ministry_id):
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Presidentes só acessam as funções do seu próprio ministério.",
+            status_code=status.HTTP_403_FORBIDDEN, detail=forbidden_detail
         )
     ministry = db.query(Ministry).filter(Ministry.id == ministry_id).first()
     if ministry is None:
@@ -188,7 +189,10 @@ def list_role_suggestions(
     current_user: User = Depends(require_president_or_admin),
 ):
     """Sugestões de função do ministério (histórico), grafia canônica."""
-    _require_manageable_active_ministry(db, current_user, ministry_id)
+    _require_manageable_active_ministry(
+        db, current_user, ministry_id,
+        "Presidentes só acessam as funções do seu próprio ministério.",
+    )
     return _role_history(db, ministry_id)
 
 
@@ -201,7 +205,10 @@ def list_conflicts(
     current_user: User = Depends(require_president_or_admin),
 ):
     """Aviso prévio: onde mais a pessoa serve neste culto (não bloqueia)."""
-    _require_manageable_active_ministry(db, current_user, ministry_id)
+    _require_manageable_active_ministry(
+        db, current_user, ministry_id,
+        "Presidentes só acessam as funções do seu próprio ministério.",
+    )
     return _conflicts(db, service_id, volunteer_id, ministry_id)
 
 
@@ -211,20 +218,10 @@ def create_assignment(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_president_or_admin),
 ):
-    # 1. Silo do presidente (coordenador da Escola Sabatina escala qualquer um)
-    if not can_manage_ministry(db, current_user, payload.ministry_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Presidentes só podem criar escalas no seu próprio ministério.",
-        )
-    ministry = db.query(Ministry).filter(Ministry.id == payload.ministry_id).first()
-    if ministry is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ministério não encontrado.")
-    if not ministry.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Este ministério está inativo. Ative-o antes de montar a escala.",
-        )
+    ministry = _require_manageable_active_ministry(
+        db, current_user, payload.ministry_id,
+        "Presidentes só podem criar escalas no seu próprio ministério.",
+    )
 
     link = (
         db.query(MinistryVolunteer)
@@ -387,19 +384,10 @@ def copy_previous_schedule(
     Permissões: presidente comum só o próprio ministério; coordenador
     e admin, qualquer ministério ativo. Programa só admin/coordenador.
     """
-    if not can_manage_ministry(db, current_user, payload.ministry_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Presidentes só podem copiar a escala do seu próprio ministério.",
-        )
-    ministry = db.query(Ministry).filter(Ministry.id == payload.ministry_id).first()
-    if ministry is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ministério não encontrado.")
-    if not ministry.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Este ministério está inativo. Ative-o antes de montar a escala.",
-        )
+    ministry = _require_manageable_active_ministry(
+        db, current_user, payload.ministry_id,
+        "Presidentes só podem copiar a escala do seu próprio ministério.",
+    )
     current = db.query(ServiceEvent).filter(ServiceEvent.id == payload.service_id).first()
     if current is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Culto não encontrado.")

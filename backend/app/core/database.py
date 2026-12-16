@@ -1,5 +1,3 @@
-from collections.abc import Generator
-
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -28,11 +26,3 @@ SessionLocal = sessionmaker(
 class Base(DeclarativeBase):
     """Classe base declarativa de todos os modelos SQLAlchemy."""
 
-
-def get_db() -> Generator[Session, None, None]:
-    """Dependência do FastAPI que entrega uma sessão e a fecha ao final da requisição."""
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()

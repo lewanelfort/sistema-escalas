@@ -205,14 +205,6 @@ body {
     break-after: auto;
   }
 
-  .print-card {
-    break-inside: avoid;
-    box-shadow: none !important;
-    border: 1px solid #999 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
   .etiqueta,
   .carimbo {
     -webkit-print-color-adjust: exact;
@@ -220,7 +212,7 @@ body {
   }
 }
 
-   Mesmo desenho na pré-visualização e na impressão: folha fixa na
+/* Mesmo desenho na pré-visualização e na impressão: folha fixa na
    área imprimível do A4 paisagem com margem de 6mm (285x198mm ≈
    1077x748px a 96dpi). Cabeçalho no topo, tabela esticando para
    preencher o meio (linhas/fonte maiores com poucos cultos) e
