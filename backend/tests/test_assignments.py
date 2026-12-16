@@ -55,7 +55,7 @@ def test_conflito_avisa_mas_nao_bloqueia(client, world):
     }]
 
     # Escalar mesmo assim funciona (201) e a resposta traz o conflito,
-    # só com ministério/função — sem telefone.
+    # só com ministério/função, sem telefone.
     r = escalar(client, world, world.pres_musica, service=world.sabado,
                 ministry=world.musica, volunteer=world.voluntaria,
                 role="Violão", points=1)

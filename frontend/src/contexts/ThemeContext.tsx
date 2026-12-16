@@ -8,7 +8,6 @@ export const THEME_KEY = 'escalas-theme';
 interface ThemeContextValue {
   /** Preferência escolhida pela pessoa: automático (aparelho), manila ou noturno. */
   preference: ThemePreference;
-  /** Tema efetivamente aplicado na tela. */
   theme: ThemeName;
   setPreference: (pref: ThemePreference) => void;
 }

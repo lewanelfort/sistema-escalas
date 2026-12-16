@@ -12,7 +12,6 @@ presidente), sem criar duplicado. Mídia é preservada como está, e a
 Comunicação oficial entra no catálogo como departamento próprio.
 """
 
-# slug, nome, descrição, cor, nasce ativo, coordenador
 MINISTRY_CATALOG = [
     {
         "slug": "escola-sabatina",

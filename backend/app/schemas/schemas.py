@@ -10,7 +10,6 @@ class ORMBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# ---------- Auth ----------
 class LoginRequest(BaseModel):
     email: str
     password: str = Field(..., min_length=1)
@@ -81,7 +80,6 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
-# ---------- Users ----------
 class UserCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     email: str
@@ -100,7 +98,6 @@ class UserUpdate(BaseModel):
     is_active: Optional[bool] = None
 
 
-# ---------- Ministries ----------
 # Logo oficial subida pelo admin: data URL de imagem comprimida no
 # cliente. Teto generoso para PNG transparente, sem estourar o banco.
 LOGO_MAX_CHARS = 400_000
@@ -150,7 +147,6 @@ class MinistryOut(ORMBase):
     logo_data_url: Optional[str] = None
 
 
-# ---------- Volunteers ----------
 class _PhoneValidator:
     """Telefone opcional, mas válido e normalizado (E.164) se preenchido.
 
@@ -196,7 +192,6 @@ class DailyPointsOut(BaseModel):
     total_points: int
 
 
-# ---------- MinistryVolunteers ----------
 class MinistryVolunteerOut(ORMBase):
     id: int
     ministry_id: int
@@ -204,7 +199,6 @@ class MinistryVolunteerOut(ORMBase):
     volunteer: VolunteerOut
 
 
-# ---------- ServiceEvents ----------
 class ServiceEventCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     service_date: date
@@ -261,7 +255,6 @@ class ServiceEventBatchOut(BaseModel):
     skipped_count: int
 
 
-# ---------- Assignments ----------
 class AssignmentCreate(BaseModel):
     service_id: int
     ministry_id: int

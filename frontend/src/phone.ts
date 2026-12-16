@@ -2,7 +2,7 @@
 //
 // O backend é a fonte da verdade da validação e guarda em E.164
 // (+5596999999999). Aqui só formatamos para a tela e montamos o link
-// wa.me — nunca gerando link para número que não parece válido.
+// wa.me, nunca gerando link para número que não parece válido.
 
 const VALID_DDD_RANGES: [number, number][] = [
   [11, 19],

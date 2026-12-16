@@ -4,9 +4,9 @@
 
 /*
  * Identidade dupla do sistema de escalas.
- * - manila: papel de dossiê (Arquivo da Poeira) — creme, etiqueta amarela,
+ * - manila: papel de dossiê (Arquivo da Poeira), creme, etiqueta amarela,
  *   carimbo vermelho, títulos em máquina de escrever.
- * - noturno: app escuro (treineiros.pages.dev) — azul-marinho, violeta,
+ * - noturno: app escuro (treineiros.pages.dev), azul-marinho, violeta,
  *   ciano, títulos em sans pesada.
  * As telas usam só classes semânticas (bg-surface, text-ink, bg-accent...);
  * trocar de tema é trocar este conjunto de variáveis.
@@ -220,7 +220,6 @@ body {
   }
 }
 
-/* ---------- Folha mensal personalizável (PDF, issue #7) ----------
    Mesmo desenho na pré-visualização e na impressão: folha fixa na
    área imprimível do A4 paisagem com margem de 6mm (285x198mm ≈
    1077x748px a 96dpi). Cabeçalho no topo, tabela esticando para

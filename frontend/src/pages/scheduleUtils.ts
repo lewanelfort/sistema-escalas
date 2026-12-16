@@ -116,7 +116,6 @@ export function countVolunteers(event: ScheduleEvent): number {
   return ids.size;
 }
 
-/** Culto sem ninguém escalado (buraco do mês). */
 export function isEmptyEvent(event: ScheduleEvent): boolean {
   return event.ministries.length === 0;
 }
@@ -194,7 +193,6 @@ export function ministryColors(events: ScheduleEvent[]): string[] {
   return colors;
 }
 
-// ---------- Datas (sem fuso: tudo em YYYY-MM-DD local) ----------
 
 export function toISODate(year: number, month: number, day: number): string {
   const mm = String(month + 1).padStart(2, '0');
@@ -240,12 +238,10 @@ export function calendarCells(year: number, month: number): CalendarCell[] {
   return cells;
 }
 
-/** "dezembro de 2026" */
 export function monthLabel(year: number, month: number): string {
   return new Date(year, month, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 }
 
-// ---------- Folha mensal por ministério (PDF) ----------
 
 export interface MinistrySheetRow {
   event: ScheduleEvent;
@@ -267,7 +263,7 @@ export interface MinistrySheet {
 /**
  * Nome curto do ministério para a célula do programa na folha:
  * "Ministério da Música" -> "Música", "Ministério da Criança" ->
- * "Criança", "Escola Sabatina" -> "Esc. Sabatina", "ASA — Ação
+ * "Criança", "Escola Sabatina" -> "Esc. Sabatina", "ASA, Ação
  * Solidária Adventista" -> "ASA". Fora desses padrões, fica como
  * está. O voluntário continua com o nome completo; a abreviação é
  * só para a célula de 9 colunas não quebrar em 3–4 linhas.
@@ -310,7 +306,7 @@ function wrapLines(text: string, charsPerLine: number): number {
  * Fonte (rem) da tabela da folha: parte da escala por nº de cultos e
  * colunas e, se o conteúdo estimado (linhas que cada célula quebra
  * na largura da coluna) estourar a altura útil da folha, reduz em
- * degraus até caber — piso de 0.5rem, nunca corta linha em silêncio
+ * degraus até caber, piso de 0.5rem, nunca corta linha em silêncio
  * antes de tentar o piso. Folha que já cabia mantém a fonte atual.
  */
 export function sheetTableFontRem(sheet: MinistrySheet): number {
@@ -381,7 +377,7 @@ export function sheetTableFontRem(sheet: MinistrySheet): number {
 /**
  * Monta as folhas do PDF do mês: uma por ministério, cultos nas linhas
  * e funções nas colunas. Só entram cultos em que o ministério escalou
- * alguém — dia sem ninguém daquele ministério fica fora da folha, sem
+ * alguém, dia sem ninguém daquele ministério fica fora da folha, sem
  * linha vazia (a Escola Sabatina, por exemplo, só tem sábados; os
  * outros dias do mês não aparecem). Na tela da Escala Geral o culto
  * vazio continua visível como buraco; o corte é só na folha baixada.

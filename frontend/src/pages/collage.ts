@@ -24,16 +24,11 @@ export type CollageKind = 'emoji' | 'sistema';
 export interface CollageItem {
   id: string;
   kind: CollageKind;
-  /** Emoji (kind=emoji) ou id do adesivo do sistema (kind=sistema). */
   value: string;
-  /** Centro do adesivo em % da folha (0–100). */
   x: number;
   y: number;
-  /** Tamanho base em px do desenho da folha (1077x748). */
   size: number;
-  /** Rotação em graus (-45..45), efeito colagem. */
   rotation: number;
-  /** Ordem de empilhamento (maior = na frente). */
   z: number;
 }
 
@@ -132,7 +127,7 @@ export function isValidPosition(item: CollageItem): boolean {
  * Resolve uma posição desejada: se já é válida, mantém; se invade uma
  * zona proibida, desliza para a borda livre mais próxima (cima, baixo,
  * esquerda ou direita da zona); se nada couber, volta ao fallback
- * (posição anterior) — ou, sem fallback válido, ao rodapé livre.
+ * (posição anterior), ou, sem fallback válido, ao rodapé livre.
  */
 export function resolvePosition(
   item: CollageItem,

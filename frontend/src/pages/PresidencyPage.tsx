@@ -46,7 +46,6 @@ function sortServices(list: ServiceOut[]): ServiceOut[] {
   return [...list].sort((a, b) => `${a.service_date}${a.start_time}`.localeCompare(`${b.service_date}${b.start_time}`));
 }
 
-// ---------- Aba 1: Montar Escala ----------
 
 function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministryName: string }) {
   const [services, setServices] = useState<ServiceOut[]>([]);
@@ -74,7 +73,6 @@ function ScheduleTab({ ministryId, ministryName }: { ministryId: number; ministr
   const serviceIdNum = service?.id ?? null;
   const serviceDate = service?.service_date ?? null;
 
-  // Cultos e membros do ministério.
   useEffect(() => {
     api
       .get<ServiceOut[]>('/api/services')
@@ -567,7 +565,6 @@ function AssignForm({
   );
 }
 
-// ---------- Aba 2: Equipe do Ministério ----------
 
 function TeamTab({ ministryId, ministryName }: { ministryId: number; ministryName: string }) {
   const [members, setMembers] = useState<MinistryVolunteerOut[]>([]);
@@ -890,7 +887,6 @@ function LinkVolunteerModal({
   );
 }
 
-// ---------- Página ----------
 
 export default function PresidencyPage() {
   const { user } = useAuth();

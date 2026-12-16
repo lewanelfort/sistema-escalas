@@ -213,7 +213,6 @@ def create_assignment(
             detail="Este ministério está inativo. Ative-o antes de montar a escala.",
         )
 
-    # 2. Voluntário deve estar vinculado ao ministério
     link = (
         db.query(MinistryVolunteer)
         .filter(
@@ -239,7 +238,6 @@ def create_assignment(
         if volunteer is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Voluntário não encontrado.")
 
-        # 4. Culto e pontuação já existente no mesmo dia
         service = db.query(ServiceEvent).filter(ServiceEvent.id == payload.service_id).first()
         if service is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Culto não encontrado.")
@@ -273,7 +271,6 @@ def create_assignment(
             or 0
         )
 
-        # 5. Limite diário de pontos
         if current_points + payload.points > DAILY_POINTS_LIMIT:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

@@ -37,7 +37,7 @@ import { logoIasdManila, logoIasdNoturno } from '../assets/logoIasd';
 import { ministryLogos } from '../assets/ministryLogos';
 
 /*
- * Fase 1 da issue #7 — PDF mensal personalizável.
+ * Fase 1 da issue #7, PDF mensal personalizável.
  *
  * A folha é desenhada na área imprimível do A4 paisagem com margem de
  * 6mm (1077x748px ≈ 285x198mm a 96dpi), preenchendo a página inteira:
@@ -193,7 +193,7 @@ export function loadPdfModel(ministryId: number): PdfMinistryModel {
     return {
       background,
       stickers: { ...DEFAULT_MODEL.stickers, ...(parsed.stickers ?? {}) },
-      // Modelo antigo (sem colagem/foto) abre vazio — migração compatível.
+      // Modelo antigo (sem colagem/foto) abre vazio, migração compatível.
       collage: sanitizeCollage((parsed as { collage?: unknown }).collage),
       photo,
     };
@@ -404,7 +404,7 @@ export interface CollageEdit {
  * Camada da colagem sobre a folha. Sem `edit` (impressão/PNG) é só
  * desenho; com `edit`, cada adesivo arrasta (mouse/toque) e aceita
  * teclado. Ao soltar, a posição é resolvida para fora da tabela e do
- * título/logo — adesivo nunca fica sobre os nomes.
+ * título/logo, adesivo nunca fica sobre os nomes.
  */
 function CollageLayer({ items, edit }: { items: CollageItem[]; edit?: CollageEdit }) {
   const dragRef = useRef<{
@@ -540,7 +540,7 @@ function CollageLayer({ items, edit }: { items: CollageItem[]; edit?: CollageEdi
   );
 }
 
-/** Folha mensal personalizada — usada na pré-visualização e na impressão. */
+/** Folha mensal personalizada, usada na pré-visualização e na impressão. */
 export function PdfSheet({
   sheet,
   monthText,

@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     # Admin criado pelo seed na primeira subida. Sem e-mail/senha definidos,
-    # nenhum admin é criado (ver seed.py) — nunca existe senha padrão.
+    # nenhum admin é criado (ver seed.py), nunca existe senha padrão.
     ADMIN_EMAIL: str = ""
     ADMIN_PASSWORD: str = ""
 
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # Confiar nos cabeçalhos X-Forwarded-For/-Proto do proxy da frente
     # (Render/Cloudflare) para identificar o IP real no rate limit do
     # login e decidir o HSTS. Só ligar atrás de um proxy que sobrescreve/
-    # acrescenta esses cabeçalhos e sem acesso direto ao processo —
+    # acrescenta esses cabeçalhos e sem acesso direto ao processo,
     # senão quem chama direto forja o IP e escapa do limite. No Render
     # a variável RENDER=true já existe e ativa a confiança sozinha.
     TRUST_PROXY_HEADERS: bool = False

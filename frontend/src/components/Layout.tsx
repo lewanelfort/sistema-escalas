@@ -29,7 +29,6 @@ const THEME_OPTIONS: { id: ThemePreference; label: string; icon: typeof Sun }[] 
   { id: 'noturno', label: 'Noturno', icon: Moon },
 ];
 
-/** Seletor de tema no topo: Automático (aparelho) / Manila / Noturno. */
 function ThemeSelector() {
   const { preference, setPreference } = useTheme();
   return (

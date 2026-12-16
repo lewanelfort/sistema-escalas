@@ -97,7 +97,6 @@ def general_schedule(
         )
         for s, has_assignments in event_rows
     ]
-    # Programa da Escola Sabatina dos eventos do período.
     parts_query = (
         db.query(ProgramPart)
         .join(ServiceEvent, ServiceEvent.id == ProgramPart.service_id)

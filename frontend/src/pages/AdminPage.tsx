@@ -49,7 +49,6 @@ const ROLE_BADGE: Record<AdminRole, string> = {
   VOLUNTEER: 'bg-surface-2 text-ink',
 };
 
-// ---------- Aba: Ministérios ----------
 
 function MinistriesTab({ onChanged }: { onChanged: () => void }) {
   const [items, setItems] = useState<MinistryOut[]>([]);
@@ -338,7 +337,6 @@ function MinistryForm({
   );
 }
 
-// ---------- Aba: Usuários ----------
 
 function UsersTab() {
   const [users, setUsers] = useState<UserOut[]>([]);
@@ -772,7 +770,6 @@ function UserForm({
   );
 }
 
-// ---------- Aba: Voluntários e Distribuição por Ministérios ----------
 
 function VolunteersTab() {
   const [volunteers, setVolunteers] = useState<VolunteerOut[]>([]);
@@ -1188,7 +1185,6 @@ function VolunteerForm({
   );
 }
 
-// ---------- Aba: Eventos (API: /api/services) ----------
 
 function EventsTab({ onChanged }: { onChanged: () => void }) {
   const [items, setItems] = useState<ServiceEventOut[]>([]);
@@ -1616,7 +1612,6 @@ function RecurringForm({
   );
 }
 
-// ---------- Página ----------
 
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('ministries');

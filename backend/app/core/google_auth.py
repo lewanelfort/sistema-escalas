@@ -64,7 +64,6 @@ def verify_google_credential(credential: str, client_id: str) -> dict:
     return claims
 
 
-# --- Access token (fluxo do botão customizado, oauth2.initTokenClient) ---
 # O front pede um access_token ao Google e manda para cá. Não confiamos no
 # cliente: conferimos no tokeninfo se o token foi emitido para o NOSSO
 # client_id (aud) e se não expirou, e buscamos a identidade no userinfo

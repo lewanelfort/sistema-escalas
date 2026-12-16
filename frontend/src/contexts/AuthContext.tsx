@@ -24,7 +24,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  // Carrega o usuário autenticado ao iniciar (se houver token salvo).
   useEffect(() => {
     if (!token) {
       setLoading(false);

@@ -5,10 +5,9 @@ import { X } from 'lucide-react';
 /*
  * Componentes e helpers compartilhados entre Admin e Presidência
  * (antes duplicados no topo das duas páginas). Todos usam os tokens
- * semânticos dos temas manila/noturno — nada de cor hardcoded aqui.
+ * semânticos dos temas manila/noturno, nada de cor hardcoded aqui.
  */
 
-// ---------- Helpers ----------
 
 /** Extrai a mensagem `detail` retornada pela FastAPI (string ou lista de erros). */
 export function apiErrorMessage(err: unknown, fallback: string): string {
@@ -29,7 +28,6 @@ export function formatTime(t: string | null | undefined): string {
   return t ? t.slice(0, 5) : '';
 }
 
-// ---------- Classes reutilizáveis ----------
 
 export const inputClass =
   'w-full rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-ringc';
@@ -46,7 +44,6 @@ export const dangerButton =
 export const ghostButton =
   'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60';
 
-// ---------- Modal ----------
 
 export function Modal({
   title,
@@ -98,7 +95,6 @@ export function Modal({
   );
 }
 
-// ---------- Formulário ----------
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -150,7 +146,6 @@ export function ConfirmDialog({
   );
 }
 
-// ---------- Abas segmentadas (padrão Treineiros) ----------
 
 export function SegmentedTabs<T extends string>({
   tabs,

@@ -55,7 +55,6 @@ def tentar_login(client, email="presidente@exemplo.com", password="errada", **kw
     )
 
 
-# --- Docs da API -------------------------------------------------------
 
 
 def test_docs_fechados_por_padrao(client):
@@ -70,7 +69,6 @@ def test_docs_abertos_com_env(monkeypatch):
     assert docs_client.get("/openapi.json").status_code == 200
 
 
-# --- Headers de segurança ----------------------------------------------
 
 
 def test_headers_de_seguranca(client):
@@ -106,7 +104,6 @@ def test_hsts_atras_de_https(client):
     assert "max-age=31536000" in response.headers["strict-transport-security"]
 
 
-# --- Enumeração ---------------------------------------------------------
 
 
 def test_login_indistinguivel(client, db, login_user, fast_verify):
@@ -132,7 +129,6 @@ def test_login_indistinguivel(client, db, login_user, fast_verify):
     assert len(fast_verify) == 2
 
 
-# --- Rate limit ----------------------------------------------------------
 
 
 def test_rate_limit_dispara_429(client, login_user, fast_verify):
