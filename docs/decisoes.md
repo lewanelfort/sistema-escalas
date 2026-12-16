@@ -30,7 +30,8 @@ Telefone de voluntário é dado pessoal (LGPD): o cadastro é opcional,
 o número é validado e guardado normalizado em E.164, só admin e
 presidentes de ministério o veem (para o botão **Avisar** do
 WhatsApp) e ele nunca aparece na Escala Geral pública nem nas
-respostas de conflito.
+respostas de conflito. Correção de 2026-12-16: a listagem de escalas
+não filtrava pelo ministério do presidente e foi fechada no silo.
 
 ## Escala geral: mês completo + detalhe por dia
 

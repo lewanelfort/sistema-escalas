@@ -119,3 +119,37 @@ def test_voluntario_precisa_estar_vinculado_ao_ministerio(client, world):
                 ministry=world.recepcao, volunteer=world.voluntario,
                 role="Porta", points=1)
     assert r.status_code == 400
+
+
+def test_listagem_respeita_silo_do_presidente(client, world):
+    # Escala nos dois ministérios; a presidente da Música só vê a dela,
+    # mesmo sem filtro, e pedir a Recepção é 403 (telefone não vaza).
+    assert escalar(client, world, world.admin, service=world.sabado,
+                   ministry=world.musica, volunteer=world.voluntaria,
+                   role="Violão").status_code == 201
+    assert escalar(client, world, world.admin, service=world.sabado,
+                   ministry=world.recepcao, volunteer=world.voluntaria,
+                   role="Recepção").status_code == 201
+
+    sem_filtro = client.get(
+        "/api/assignments", headers=world.auth(world.pres_musica)
+    )
+    assert sem_filtro.status_code == 200
+    assert [a["ministry"]["id"] for a in sem_filtro.json()] == [world.musica.id]
+
+    alheio = client.get(
+        "/api/assignments",
+        params={"ministry_id": world.recepcao.id},
+        headers=world.auth(world.pres_musica),
+    )
+    assert alheio.status_code == 403
+
+
+def test_listagem_admin_e_coordenadora_veem_todos(client, world):
+    assert escalar(client, world, world.admin, service=world.sabado,
+                   ministry=world.recepcao, volunteer=world.voluntaria,
+                   role="Recepção").status_code == 201
+    for user in (world.admin, world.pres_escola):
+        r = client.get("/api/assignments", headers=world.auth(user))
+        assert r.status_code == 200
+        assert [a["ministry"]["id"] for a in r.json()] == [world.recepcao.id]

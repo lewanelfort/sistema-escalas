@@ -160,6 +160,19 @@ def list_assignments(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_president_or_admin),
 ):
+    # Silo na leitura também: a resposta traz telefone, então presidente
+    # comum só lista o próprio ministério. Pedir outro é 403, como nas
+    # demais rotas; sem filtro, força o próprio. Admin e coordenadora
+    # listam qualquer ministério.
+    if role_value(current_user) != "ADMIN" and not is_coordinator_president(
+        db, current_user
+    ):
+        if ministry_id is not None and ministry_id != current_user.ministry_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Presidentes só acessam as escalas do seu próprio ministério.",
+            )
+        ministry_id = current_user.ministry_id
     query = db.query(Assignment)
     if service_id is not None:
         query = query.filter(Assignment.service_id == service_id)
