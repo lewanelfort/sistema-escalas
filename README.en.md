@@ -117,3 +117,8 @@ Live at https://escala-viva.onrender.com and in real use at a local church since
 - [ ] Automatic WhatsApp alerts, only if demand justifies it (official channel)
 
 The decisions behind these items are summarized in English in [docs/decisions.en.md](docs/decisions.en.md); the full log is [docs/decisoes.md](docs/decisoes.md) (in Portuguese).
+
+## License
+
+[MIT](LICENSE). Seventh-day Adventist and ministry logos are trademarks
+of their respective owners and are not covered by the code license.

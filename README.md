@@ -173,3 +173,8 @@ ministérios da igreja ativados no catálogo oficial. O
 As decisões por trás desses itens estão em
 [docs/decisoes.md](docs/decisoes.md) (resumo em inglês em
 [docs/decisions.en.md](docs/decisions.en.md)).
+
+## Licença
+
+[MIT](LICENSE). As logos da IASD e dos ministérios são marcas dos
+respectivos donos e não estão cobertas pela licença do código.
