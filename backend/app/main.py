@@ -16,6 +16,7 @@ from app.api.routes import (
     program_parts,
     schedule,
     services,
+    stats,
     users,
     volunteers,
 )
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(assignments.router)
     app.include_router(program_parts.router)
     app.include_router(schedule.router)
+    app.include_router(stats.router)
 
     @app.get("/api/health", tags=["health"])
     def health():

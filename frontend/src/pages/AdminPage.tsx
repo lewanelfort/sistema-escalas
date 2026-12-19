@@ -1607,6 +1607,132 @@ function RecurringForm({
 }
 
 
+
+type MonthlyStats = {
+  year: number;
+  month: number;
+  active_ministries: number;
+  volunteers: number;
+  services: number;
+  services_with_assignments: number;
+  assignments: number;
+  approved_presidents: number;
+};
+
+const MONTH_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+// Mês anterior em YYYY-MM, que é o mês fechado do registro mensal.
+function previousMonthValue(): string {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function MonthlyStatsCard() {
+  const [monthValue, setMonthValue] = useState(previousMonthValue);
+  const [stats, setStats] = useState<MonthlyStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+
+  useEffect(() => {
+    const [year, month] = monthValue.split('-').map(Number);
+    if (!year || !month) return;
+    let cancelled = false;
+    setError(null);
+    setCopied(false);
+    setCopyFailed(false);
+    api
+      .get<MonthlyStats>('/api/admin/monthly-stats', { params: { year, month } })
+      .then((res) => {
+        if (!cancelled) setStats(res.data);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(apiErrorMessage(err, 'Não foi possível carregar os números do mês.'));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [monthValue]);
+
+  // Mesmas colunas da tabela do registro de evidências; a última
+  // coluna (mudança/feedback) fica vazia para preencher à mão.
+  const registryLine = stats
+    ? `| ${MONTH_SHORT[stats.month - 1]}/${stats.year} | ${stats.active_ministries} | ${stats.volunteers} | ${stats.services_with_assignments} | ${stats.approved_presidents} |  |`
+    : '';
+
+  async function copyLine() {
+    setCopied(false);
+    setCopyFailed(false);
+    try {
+      await navigator.clipboard.writeText(registryLine);
+      setCopied(true);
+    } catch {
+      // Clipboard pode faltar fora de HTTPS; a linha fica visível abaixo
+      // para copiar na mão.
+      setCopyFailed(true);
+    }
+  }
+
+  const numbers: { label: string; value: number | undefined }[] = [
+    { label: 'Ministérios ativos', value: stats?.active_ministries },
+    { label: 'Voluntários cadastrados', value: stats?.volunteers },
+    { label: 'Cultos no mês', value: stats?.services },
+    { label: 'Cultos com escala', value: stats?.services_with_assignments },
+    { label: 'Escalações no mês', value: stats?.assignments },
+    { label: 'Presidentes aprovados', value: stats?.approved_presidents },
+  ];
+
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-bold text-ink">Números do mês</h2>
+          <p className="text-sm text-muted">
+            Contagens para o registro mensal de uso. Só números, sem nomes.
+          </p>
+        </div>
+        <Field label="Mês">
+          <input
+            type="month"
+            value={monthValue}
+            onChange={(e) => setMonthValue(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+      </div>
+
+      {error && <div className="mt-3"><Banner kind="error" message={error} /></div>}
+
+      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {numbers.map((n) => (
+          <div key={n.label} className="rounded-xl bg-surface-2 p-3">
+            <dd className="text-3xl font-bold text-ink">{n.value ?? '…'}</dd>
+            <dt className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">{n.label}</dt>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button onClick={copyLine} disabled={!stats} className={primaryButton}>
+          Copiar linha do registro
+        </button>
+        {copied && <span className="text-sm font-semibold text-success-ink">Linha copiada.</span>}
+        {copyFailed && (
+          <span className="text-sm font-semibold text-danger-ink">
+            Não deu para copiar automaticamente; copie a linha abaixo.
+          </span>
+        )}
+      </div>
+      {stats && (
+        <p className="mt-3 break-all rounded-xl bg-surface-2 p-3 font-mono text-xs text-muted">
+          {registryLine}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('ministries');
 
@@ -1617,6 +1743,8 @@ export default function AdminPage() {
         <h1 className="font-display text-3xl font-bold text-ink">Administração</h1>
         <p className="text-sm text-muted">Gerencie ministérios, usuários, voluntários e eventos.</p>
       </div>
+
+      <MonthlyStatsCard />
 
       <SegmentedTabs tabs={TABS} active={tab} onChange={setTab} ariaLabel="Seções da administração" />
 

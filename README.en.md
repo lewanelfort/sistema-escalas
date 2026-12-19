@@ -91,7 +91,7 @@ docker compose up --build
 
 The `.env` file holds local credentials (database, JWT key, and the seeded admin user) and is **not** version-controlled; `.env.example` only lists the variable names with fictional values. On first startup the tables are created automatically and the seed creates the admin user defined in `.env` and the base ministries (Music, Media, and Welcome). Sample volunteers and services are only added with `SEED_DEMO=true`, for local demos; in production the default is `false`, with no fictional data. Restarting doesn't duplicate anything or overwrite a password already changed through the **Change password** screen.
 
-Tests: pytest — 37 tests covering the core scheduling rules and the security hardening (daily points limit, conflict warnings, role normalization, phone validation, permissions, login rate limiting, security headers). Run with `cd backend && pip install -r requirements-dev.txt && pytest`.
+Tests: pytest — 41 tests covering the core scheduling rules and the security hardening (daily points limit, conflict warnings, role normalization, phone validation, permissions, login rate limiting, security headers). Run with `cd backend && pip install -r requirements-dev.txt && pytest`.
 
 ## Deployment (production)
 

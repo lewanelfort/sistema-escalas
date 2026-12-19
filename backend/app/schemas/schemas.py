@@ -366,3 +366,16 @@ class ScheduleOut(BaseModel):
     events: List[ScheduleEventOut] = []
     # Partes do programa da Escola Sabatina no período (aditivo).
     program_parts: List[ProgramPartOut] = []
+
+
+class MonthlyStatsOut(BaseModel):
+    """Só contagens: nenhum nome ou telefone sai neste endpoint."""
+
+    year: int
+    month: int
+    active_ministries: int
+    volunteers: int
+    services: int
+    services_with_assignments: int
+    assignments: int
+    approved_presidents: int

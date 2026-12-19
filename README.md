@@ -131,7 +131,7 @@ local; em produção o padrão é `false`, sem dados fictícios. Reiniciar
 não duplica nada nem sobrescreve senha já trocada pela tela
 **Trocar senha**.
 
-Testes: pytest — 37 testes das regras centrais da escala e da blindagem (limite diário de pontos, aviso de conflito, normalização de função, validação de telefone, permissões, rate limit de login, headers de segurança). Rode com `cd backend && pip install -r requirements-dev.txt && pytest`.
+Testes: pytest — 41 testes das regras centrais da escala e da blindagem (limite diário de pontos, aviso de conflito, normalização de função, validação de telefone, permissões, rate limit de login, headers de segurança). Rode com `cd backend && pip install -r requirements-dev.txt && pytest`.
 
 ## Deploy (produção)
 

@@ -21,4 +21,4 @@ Volunteer phone numbers are personal data (Brazil's LGPD). They are optional, va
 
 - No formal migration tool (Alembic); only targeted additive, idempotent migrations at startup.
 - Sheet customization (background photo, stickers) is saved per device, not synced across devices.
-- Test coverage is deliberately narrow: a pytest suite (37 tests) covers the core scheduling rules and the security hardening (daily points limit, conflict warnings, role normalization, phone validation, president/coordinator permissions, login rate limiting, security headers); the frontend and secondary flows rely on manual verification.
+- Test coverage is deliberately narrow: a pytest suite (41 tests) covers the core scheduling rules and the security hardening (daily points limit, conflict warnings, role normalization, phone validation, president/coordinator permissions, login rate limiting, security headers); the frontend and secondary flows rely on manual verification.
