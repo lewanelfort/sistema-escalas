@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, require_admin, role_value
-from app.models import Ministry, User
+from app.models import Assignment, Ministry, MinistryVolunteer, ProgramPart, User
 from app.schemas.schemas import MinistryCreate, MinistryOut, MinistryUpdate
 
 router = APIRouter(prefix="/api/ministries", tags=["ministries"])
@@ -37,6 +37,17 @@ def create_ministry(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
+    # Segundo coordenador viraria coordenador global na hora.
+    if payload.is_coordinator and (
+        db.query(Ministry).filter(Ministry.is_coordinator.is_(True)).first() is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Já existe um ministério coordenador. Desmarque o atual "
+                "antes de marcar outro."
+            ),
+        )
     ministry = Ministry(**payload.model_dump())
     if not ministry.color_hex:
         ministry.color_hex = "#6B7280"
@@ -61,7 +72,21 @@ def update_ministry(
     _: User = Depends(require_admin),
 ):
     ministry = _get_ministry_or_404(db, ministry_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    if data.get("is_coordinator") and (
+        db.query(Ministry)
+        .filter(Ministry.is_coordinator.is_(True), Ministry.id != ministry_id)
+        .first()
+        is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Já existe um ministério coordenador. Desmarque o atual "
+                "antes de marcar outro."
+            ),
+        )
+    for field, value in data.items():
         setattr(ministry, field, value)
     try:
         db.commit()
@@ -82,6 +107,24 @@ def delete_ministry(
     _: User = Depends(require_admin),
 ):
     ministry = _get_ministry_or_404(db, ministry_id)
+    # Com vínculo, desativar mantém histórico e não cria órfão.
+    linked = (
+        db.query(Assignment).filter(Assignment.ministry_id == ministry_id).first()
+        or db.query(ProgramPart).filter(ProgramPart.ministry_id == ministry_id).first()
+        or db.query(MinistryVolunteer)
+        .filter(MinistryVolunteer.ministry_id == ministry_id)
+        .first()
+        or db.query(User).filter(User.ministry_id == ministry_id).first()
+    )
+    if linked is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Este ministério tem escala, programa, equipe ou presidente "
+                "vinculado e não pode ser excluído. Desative-o para manter "
+                "o histórico."
+            ),
+        )
     db.delete(ministry)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

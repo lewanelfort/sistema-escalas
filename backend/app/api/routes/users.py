@@ -1,12 +1,13 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_admin
+from app.api.deps import get_db, require_admin, role_value
 from app.core.security import hash_password
-from app.models import Ministry, User, UserStatus
+from app.models import Assignment, Ministry, ProgramPart, User, UserRole, UserStatus
 from app.schemas.schemas import ApproveUserRequest, UserCreate, UserOut, UserUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -39,6 +40,9 @@ def list_users(db: Session = Depends(get_db), _: User = Depends(require_admin)):
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(payload: UserCreate, db: Session = Depends(get_db), _: User = Depends(require_admin)):
     _validate_ministry_link(db, payload.role, payload.ministry_id)
+    # Conta antiga pode ter maiúsculas; o unique do banco não pega isso.
+    if db.query(User).filter(func.lower(User.email) == payload.email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="E-mail já cadastrado.")
     user = User(
         name=payload.name,
         email=payload.email,
@@ -72,6 +76,32 @@ def update_user(
     new_ministry = data.get("ministry_id", user.ministry_id)
     _validate_ministry_link(db, new_role, new_ministry)
 
+    # Sem admin ativo ninguém aprova acesso nem corrige papel.
+    if (
+        role_value(user) == "ADMIN"
+        and user.is_active
+        and user.status == UserStatus.APPROVED.value
+        and (str(getattr(new_role, "value", new_role)) != "ADMIN" or data.get("is_active") is False)
+        and db.query(User)
+        .filter(
+            User.role == UserRole.ADMIN,
+            User.is_active.is_(True),
+            User.status == UserStatus.APPROVED.value,
+            User.id != user.id,
+        )
+        .first()
+        is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Este é o único administrador ativo. Promova outro "
+                "administrador antes de rebaixar ou desativar este."
+            ),
+        )
+
+    if "email" in data and db.query(User).filter(func.lower(User.email) == data["email"], User.id != user.id).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="E-mail já cadastrado.")
     if "password" in data:
         user.hashed_password = hash_password(data.pop("password"))
     for field, value in data.items():
@@ -93,8 +123,31 @@ def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User 
     if user_id == current_user.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Você não pode excluir a própria conta.")
     user = _get_user_or_404(db, user_id)
+    # created_by é RESTRICT; sem esta checagem a exclusão vira 500.
+    created = (
+        db.query(Assignment).filter(Assignment.created_by == user_id).first()
+        or db.query(ProgramPart).filter(ProgramPart.created_by == user_id).first()
+    )
+    if created is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Este usuário já criou escala ou programa e não pode ser "
+                "excluído. Desative a conta para manter o histórico."
+            ),
+        )
     db.delete(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Este usuário tem registros vinculados e não pode ser "
+                "excluído. Desative a conta para manter o histórico."
+            ),
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

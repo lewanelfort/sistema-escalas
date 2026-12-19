@@ -3,8 +3,9 @@
 O presidente coordenador (Escola Sabatina) monta as partes do
 programa de sábado — abertura, louvor, oração, classes etc. — e
 designa o voluntário e/ou o ministério responsável por cada parte.
-Leitura para qualquer usuário logado (Escala Geral); escrita só
-admin e presidente coordenador.
+Leitura para presidente e admin (a Escala Geral pública traz o
+programa no próprio payload); escrita só admin e presidente
+coordenador.
 """
 
 from typing import List
@@ -13,7 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db, require_coordinator_or_admin
+from app.api.deps import (
+    get_db,
+    require_coordinator_or_admin,
+    require_president_or_admin,
+    role_value,
+)
 from app.core.ministry_catalog import DEFAULT_PROGRAM_PARTS
 from app.models import Ministry, ProgramPart, ServiceEvent, User, Volunteer
 from app.schemas.schemas import (
@@ -60,9 +66,15 @@ def _service_or_404(db: Session, service_id: int) -> ServiceEvent:
 
 def _validate_refs(db: Session, volunteer_id: int | None, ministry_id: int | None) -> None:
     if volunteer_id is not None:
-        if db.query(Volunteer).filter(Volunteer.id == volunteer_id).first() is None:
+        volunteer = db.query(Volunteer).filter(Volunteer.id == volunteer_id).first()
+        if volunteer is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Voluntário não encontrado."
+            )
+        if not volunteer.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este voluntário está inativo. Ative-o antes de pô-lo no programa.",
             )
     if ministry_id is not None:
         ministry = db.query(Ministry).filter(Ministry.id == ministry_id).first()
@@ -90,8 +102,24 @@ def _ordered(db: Session, service_id: int) -> list[ProgramPart]:
 def list_program_parts(
     service_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(require_president_or_admin),
 ):
+    if role_value(current_user) == "PRESIDENT":
+        ministry = (
+            db.query(Ministry).filter(Ministry.id == current_user.ministry_id).first()
+            if current_user.ministry_id is not None
+            else None
+        )
+        if ministry is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Presidente sem ministério vinculado não acessa o programa.",
+            )
+        if not ministry.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Seu ministério está inativo. Peça ao administrador para ativá-lo.",
+            )
     _service_or_404(db, service_id)
     return [to_out(db, part) for part in _ordered(db, service_id)]
 
@@ -159,7 +187,8 @@ def reorder_program_parts(
 ):
     _service_or_404(db, service_id)
     parts = {part.id: part for part in _ordered(db, service_id)}
-    if set(payload.ordered_ids) != set(parts):
+    # Duplicado passaria no conjunto e deixaria a ordem com buraco.
+    if len(payload.ordered_ids) != len(parts) or set(payload.ordered_ids) != set(parts):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A nova ordem precisa incluir todas as partes do programa.",
@@ -187,9 +216,10 @@ def update_program_part(
     if part is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parte do programa não encontrada.")
     data = payload.model_dump(exclude_unset=True)
+    # Inativo antigo não trava editar o resto da parte.
     _validate_refs(
         db,
-        data.get("volunteer_id", part.volunteer_id),
+        data.get("volunteer_id") if "volunteer_id" in data else None,
         data.get("ministry_id", part.ministry_id),
     )
     for field, value in data.items():

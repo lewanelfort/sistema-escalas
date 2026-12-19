@@ -168,10 +168,24 @@ def list_assignments(
     if role_value(current_user) != "ADMIN" and not is_coordinator_president(
         db, current_user
     ):
+        # Órfão não lista: filtro None abriria todos os ministérios.
+        if current_user.ministry_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Presidente sem ministério vinculado não acessa as escalas.",
+            )
         if ministry_id is not None and ministry_id != current_user.ministry_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Presidentes só acessam as escalas do seu próprio ministério.",
+            )
+        ministry = (
+            db.query(Ministry).filter(Ministry.id == current_user.ministry_id).first()
+        )
+        if ministry is None or not ministry.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Seu ministério está inativo. Peça ao administrador para ativá-lo.",
             )
         ministry_id = current_user.ministry_id
     query = db.query(Assignment)
@@ -247,6 +261,11 @@ def create_assignment(
         )
         if volunteer is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Voluntário não encontrado.")
+        if not volunteer.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Este voluntário está inativo. Ative-o antes de escalá-lo.",
+            )
 
         service = db.query(ServiceEvent).filter(ServiceEvent.id == payload.service_id).first()
         if service is None:
@@ -324,12 +343,20 @@ def delete_assignment(
     if assignment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Escala não encontrada.")
 
-    # Silo: presidente só remove escalas do seu ministério (coordenador, qualquer um)
-    if not can_manage_ministry(db, current_user, assignment.ministry_id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Presidentes só podem remover escalas do seu próprio ministério.",
-        )
+    # Alheia e inexistente respondem igual, sem enumerar ID.
+    if role_value(current_user) != "ADMIN" and not is_coordinator_president(
+        db, current_user
+    ):
+        if assignment.ministry_id != current_user.ministry_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Escala não encontrada."
+            )
+        ministry = db.query(Ministry).filter(Ministry.id == assignment.ministry_id).first()
+        if ministry is None or not ministry.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Seu ministério está inativo. Peça ao administrador para ativá-lo.",
+            )
 
     db.delete(assignment)
     db.commit()
@@ -398,6 +425,26 @@ def copy_previous_schedule(
         source = _previous_service(db, current, payload.ministry_id, program=False)
         if source is not None:
             result.source_service = ServiceEventOut.model_validate(source)
+            previous = (
+                db.query(Assignment)
+                .filter(
+                    Assignment.service_id == source.id,
+                    Assignment.ministry_id == payload.ministry_id,
+                )
+                .order_by(Assignment.id)
+                .all()
+            )
+            # Trava em ordem de id: sem isso a soma muda antes do commit.
+            locked = (
+                db.query(Volunteer)
+                .filter(Volunteer.id.in_({item.volunteer_id for item in previous}))
+                .order_by(Volunteer.id)
+                .with_for_update()
+                .all()
+                if previous
+                else []
+            )
+            active_ids = {volunteer.id for volunteer in locked if volunteer.is_active}
             existing = {
                 (a.volunteer_id, a.role_name)
                 for a in db.query(Assignment)
@@ -423,17 +470,12 @@ def copy_previous_schedule(
                 .all()
             ):
                 day_points[volunteer_id] = int(total or 0)
-            previous = (
-                db.query(Assignment)
-                .filter(
-                    Assignment.service_id == source.id,
-                    Assignment.ministry_id == payload.ministry_id,
-                )
-                .order_by(Assignment.id)
-                .all()
-            )
             for item in previous:
                 if (item.volunteer_id, item.role_name) in existing:
+                    result.skipped += 1
+                    continue
+                if item.volunteer_id not in active_ids:
+                    # Inativo desde o culto anterior: não reescala.
                     result.skipped += 1
                     continue
                 if item.volunteer_id not in linked:
@@ -485,6 +527,15 @@ def copy_previous_schedule(
                 if part.name.strip().lower() in existing_names:
                     result.program_skipped += 1
                     continue
+                volunteer_id = part.volunteer_id
+                if volunteer_id is not None:
+                    volunteer = (
+                        db.query(Volunteer).filter(Volunteer.id == volunteer_id).first()
+                    )
+                    if volunteer is None or not volunteer.is_active:
+                        # Inativo não entra no programa; a parte entra
+                        # sem pessoa, para redesignar na tela.
+                        volunteer_id = None
                 responsible_ministry_id = part.ministry_id
                 if responsible_ministry_id is not None:
                     responsible = (
@@ -499,7 +550,7 @@ def copy_previous_schedule(
                         service_id=current.id,
                         name=part.name,
                         sort_order=next_order,
-                        volunteer_id=part.volunteer_id,
+                        volunteer_id=volunteer_id,
                         ministry_id=responsible_ministry_id,
                         notes=part.notes,
                         created_by=current_user.id,
@@ -509,5 +560,12 @@ def copy_previous_schedule(
                 next_order += 1
                 result.program_copied += 1
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A escala mudou durante a cópia. Tente copiar de novo.",
+        )
     return result

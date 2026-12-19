@@ -1,11 +1,12 @@
+from datetime import date
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import can_manage_ministry, get_current_user, get_db
-from app.models import Ministry, MinistryVolunteer, User, Volunteer
+from app.api.deps import can_manage_ministry, get_current_user, get_db, role_value
+from app.models import Assignment, Ministry, MinistryVolunteer, ServiceEvent, User, Volunteer
 from app.schemas.schemas import MinistryVolunteerOut
 
 router = APIRouter(prefix="/api/ministries", tags=["ministry-teams"])
@@ -15,6 +16,14 @@ def _check_ministry_access(db: Session, current_user: User, ministry_id: int) ->
     """Admin e coordenador (Escola Sabatina): qualquer ministério.
     Presidente comum: apenas o seu próprio (silo)."""
     if can_manage_ministry(db, current_user, ministry_id):
+        # Ministério inativo: presidente comum não mexe na equipe.
+        if role_value(current_user) == "PRESIDENT" and ministry_id == current_user.ministry_id:
+            ministry = db.query(Ministry).filter(Ministry.id == ministry_id).first()
+            if ministry is not None and not ministry.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Seu ministério está inativo. Peça ao administrador para ativá-lo.",
+                )
         return
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
@@ -94,6 +103,19 @@ def unlink_volunteer(
     )
     if link is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vínculo não encontrado.")
+    # Sai das escalas futuras; passada é histórico e fica.
+    future = (
+        db.query(Assignment)
+        .join(ServiceEvent, ServiceEvent.id == Assignment.service_id)
+        .filter(
+            Assignment.ministry_id == ministry_id,
+            Assignment.volunteer_id == volunteer_id,
+            ServiceEvent.service_date >= date.today(),
+        )
+        .all()
+    )
+    for assignment in future:
+        db.delete(assignment)
     db.delete(link)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

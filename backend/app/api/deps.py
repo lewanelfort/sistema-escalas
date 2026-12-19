@@ -61,6 +61,12 @@ def require_president_or_admin(current_user: User = Depends(get_current_user)) -
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Acesso restrito a administradores e presidentes de ministério.",
         )
+    # Sem ministério não há silo; filtrar por None abriria a lista toda.
+    if role_value(current_user) == "PRESIDENT" and current_user.ministry_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Presidente sem ministério vinculado. Fale com o administrador.",
+        )
     return current_user
 
 

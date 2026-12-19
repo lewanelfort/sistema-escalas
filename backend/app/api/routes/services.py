@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db, require_president_or_admin
-from app.models import ServiceEvent, User
+from app.api.deps import get_db, require_admin, require_president_or_admin, role_value
+from app.models import Assignment, Ministry, ServiceEvent, User, Volunteer
 from app.schemas.schemas import (
     ServiceEventBatchCreate,
     ServiceEventBatchOut,
@@ -35,7 +35,26 @@ def _validate_times(start_time, end_time) -> None:
 
 
 @router.get("", response_model=List[ServiceEventOut])
-def list_services(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def list_services(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_president_or_admin),
+):
+    if role_value(current_user) == "PRESIDENT":
+        ministry = (
+            db.query(Ministry).filter(Ministry.id == current_user.ministry_id).first()
+            if current_user.ministry_id is not None
+            else None
+        )
+        if ministry is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Presidente sem ministério vinculado não acessa os cultos.",
+            )
+        if not ministry.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Seu ministério está inativo. Peça ao administrador para ativá-lo.",
+            )
     return db.query(ServiceEvent).order_by(ServiceEvent.service_date, ServiceEvent.start_time).all()
 
 
@@ -43,7 +62,7 @@ def list_services(db: Session = Depends(get_db), _: User = Depends(get_current_u
 def create_service(
     payload: ServiceEventCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_president_or_admin),
+    _: User = Depends(require_admin),
 ):
     _validate_times(payload.start_time, payload.end_time)
     service = ServiceEvent(**payload.model_dump())
@@ -57,7 +76,7 @@ def create_service(
 def create_services_batch(
     payload: ServiceEventBatchCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_president_or_admin),
+    _: User = Depends(require_admin),
 ):
     """Gera os cultos recorrentes de um mês (ex.: sábados 08:30).
 
@@ -114,11 +133,55 @@ def update_service(
     service_id: int,
     payload: ServiceEventUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_president_or_admin),
+    _: User = Depends(require_admin),
 ):
     service = _get_service_or_404(db, service_id)
     data = payload.model_dump(exclude_unset=True)
     _validate_times(data.get("start_time", service.start_time), data.get("end_time", service.end_time))
+    if "service_date" in data and data["service_date"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="A data do culto é obrigatória."
+        )
+    if data.get("service_date") is not None and data["service_date"] != service.service_date:
+        # Mesma trava da criação, para a soma não correr com ela.
+        volunteer_ids = [
+            row[0]
+            for row in db.query(Assignment.volunteer_id)
+            .filter(Assignment.service_id == service.id)
+            .distinct()
+            .all()
+        ]
+        if volunteer_ids:
+            db.query(Volunteer).filter(Volunteer.id.in_(volunteer_ids)).order_by(
+                Volunteer.id
+            ).with_for_update().all()
+        moving = (
+            db.query(Assignment.volunteer_id, func.sum(Assignment.points))
+            .filter(Assignment.service_id == service.id)
+            .group_by(Assignment.volunteer_id)
+            .all()
+        )
+        for volunteer_id, points in moving:
+            already = int(
+                db.query(func.coalesce(func.sum(Assignment.points), 0))
+                .join(ServiceEvent, ServiceEvent.id == Assignment.service_id)
+                .filter(
+                    Assignment.volunteer_id == volunteer_id,
+                    Assignment.service_id != service.id,
+                    ServiceEvent.service_date == data["service_date"],
+                )
+                .scalar()
+                or 0
+            )
+            if already + int(points or 0) > 3:
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Mover o culto para essa data passaria do limite de "
+                        "3 pontos no dia para um voluntário já escalado nele."
+                    ),
+                )
     for field, value in data.items():
         setattr(service, field, value)
     db.commit()
@@ -130,7 +193,7 @@ def update_service(
 def delete_service(
     service_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_president_or_admin),
+    _: User = Depends(require_admin),
 ):
     service = _get_service_or_404(db, service_id)
     db.delete(service)
