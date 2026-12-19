@@ -157,7 +157,7 @@ export function loadPdfIdentity(): PdfIdentity {
             ? parsed.churchName
             : '',
       logoDataUrl:
-        typeof parsed.logoDataUrl === 'string' && parsed.logoDataUrl.startsWith('data:image/')
+        typeof parsed.logoDataUrl === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(parsed.logoDataUrl)
           ? parsed.logoDataUrl
           : null,
     };

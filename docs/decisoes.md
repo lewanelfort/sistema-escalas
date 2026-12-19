@@ -356,3 +356,14 @@ fica no `localStorage`, válido por 8 horas e sem revogação ao trocar
 a senha. A correção completa (cookie `httpOnly` + revogação) mexe no
 fluxo de login inteiro e fica para quando houver demanda ou risco
 que justifique.
+
+## Auditoria de ataque de 2026-12-19
+
+**Status: corrigido.** Auditoria autorizada na cópia local achou dois
+furos de autorização (presidente mexia em culto; presidente órfão
+listava escalas com telefone) e uma fila de itens menores. Correção:
+culto só admin escreve, presidente sem ministério ou de ministério
+inativo não acessa área de presidente, rate limit com teto por IP e
+na troca de senha, tetos de texto, e-mail normalizado, exclusões que
+apagariam histórico recusam com 409 orientando desativar, e
+dependências atualizadas. Suíte em 83 testes.

@@ -448,7 +448,7 @@ function RoleField({
             setHighlight(-1);
           }
         }}
-        maxLength={255}
+        maxLength={100}
         placeholder="Ex.: Violão, Câmera 1"
         autoComplete="off"
         role="combobox"
@@ -778,7 +778,7 @@ function NewVolunteerModal({
       <form onSubmit={handle} className="space-y-4">
         {error && <Banner kind="error" message={error} />}
         <Field label="Nome completo">
-          <input required maxLength={255} value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
+          <input required maxLength={150} value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Telefone (WhatsApp)">
           <input
@@ -791,7 +791,7 @@ function NewVolunteerModal({
           />
         </Field>
         <Field label="Observações">
-          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
+          <textarea rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
         </Field>
         <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />

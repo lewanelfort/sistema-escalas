@@ -257,10 +257,10 @@ function MinistryForm({
     <Modal title={initial ? 'Editar ministério' : 'Novo ministério'} onClose={onCancel}>
       <form onSubmit={handle} className="space-y-4">
         <Field label="Nome">
-          <input required maxLength={255} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+          <input required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Descrição">
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
+          <textarea rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
         </Field>
         <div className="flex items-center gap-4">
           <Field label="Cor">
@@ -699,7 +699,7 @@ function UserForm({
       <form onSubmit={handle} className="space-y-4">
         {formError && <Banner kind="error" message={formError} />}
         <Field label="Nome">
-          <input required maxLength={255} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+          <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </Field>
         <Field label="E-mail">
           <input
@@ -1100,7 +1100,7 @@ function VolunteerForm({
         <Field label="Nome completo">
           <input
             required
-            maxLength={255}
+            maxLength={150}
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             className={inputClass}
@@ -1118,7 +1118,7 @@ function VolunteerForm({
           />
         </Field>
         <Field label="Observações">
-          <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
+          <textarea maxLength={1000} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
         </Field>
 
         <div className="space-y-2 rounded-md border border-line p-3">
@@ -1379,7 +1379,7 @@ function EventForm({
       <form onSubmit={handle} className="space-y-4">
         {formError && <Banner kind="error" message={formError} />}
         <Field label="Título">
-          <input required maxLength={255} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+          <input required maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Data">
           <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
@@ -1393,7 +1393,7 @@ function EventForm({
           </Field>
         </div>
         <Field label="Observações">
-          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
+          <textarea maxLength={1000} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />
         </Field>
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onCancel} className="rounded-md px-4 py-2 text-sm text-muted hover:bg-surface-2">
@@ -1503,7 +1503,7 @@ function RecurringForm({
         <Field label="Nome do culto">
           <input
             required
-            maxLength={255}
+            maxLength={150}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Ex.: Culto de Sábado"
