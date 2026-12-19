@@ -19,11 +19,9 @@ def monthly_stats(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    """Contagens agregadas do mês para o registro mensal de uso.
+    """Contagens do mês pro registro mensal. Sem parâmetro, mês anterior.
 
-    Sem ano/mês, usa o mês anterior: é o mês fechado que o lembrete
-    mensal pede. Ministérios, voluntários e presidentes são o retrato
-    atual; cultos e escalações são do mês escolhido.
+    Ministérios, voluntários e presidentes são o retrato atual.
     """
     if year is None or month is None:
         today = date.today()

@@ -1621,15 +1621,13 @@ type MonthlyStats = {
 
 const MONTH_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-// Mês anterior em YYYY-MM, que é o mês fechado do registro mensal.
-function previousMonthValue(): string {
-  const now = new Date();
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-}
-
 function MonthlyStatsCard() {
-  const [monthValue, setMonthValue] = useState(previousMonthValue);
+  // Começa no mês anterior: é o mês fechado do registro mensal.
+  const [monthValue, setMonthValue] = useState(() => {
+    const now = new Date();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [stats, setStats] = useState<MonthlyStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1655,8 +1653,7 @@ function MonthlyStatsCard() {
     };
   }, [monthValue]);
 
-  // Mesmas colunas da tabela do registro de evidências; a última
-  // coluna (mudança/feedback) fica vazia para preencher à mão.
+  // Colunas da tabela do registro; a última fica vazia pra preencher à mão.
   const registryLine = stats
     ? `| ${MONTH_SHORT[stats.month - 1]}/${stats.year} | ${stats.active_ministries} | ${stats.volunteers} | ${stats.services_with_assignments} | ${stats.approved_presidents} |  |`
     : '';
@@ -1668,8 +1665,7 @@ function MonthlyStatsCard() {
       await navigator.clipboard.writeText(registryLine);
       setCopied(true);
     } catch {
-      // Clipboard pode faltar fora de HTTPS; a linha fica visível abaixo
-      // para copiar na mão.
+      // Sem clipboard, a linha visível abaixo serve pra copiar na mão.
       setCopyFailed(true);
     }
   }
