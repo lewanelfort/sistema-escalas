@@ -22,10 +22,53 @@ from app.api.routes import (
 )
 from app.core.config import settings
 from app.core.init_db import init_db
-from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.security_headers import (
+    SecurityHeadersMiddleware,
+    apply_security_headers,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+# Maior corpo legítimo é a logo de 400 mil caracteres; 2 MB cobre.
+MAX_BODY_BYTES = 2 * 1024 * 1024
+
+
+class BodyLimitMiddleware:
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        messages = []
+        total = 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                messages.append(message)
+                break
+            total += len(message.get("body", b""))
+            if total > MAX_BODY_BYTES:
+                response = JSONResponse(
+                    status_code=413,
+                    content={"detail": "O conteúdo enviado é grande demais."},
+                )
+                await response(scope, receive, send)
+                return
+            messages.append(message)
+            if not message.get("more_body"):
+                break
+
+        async def replay():
+            if messages:
+                return messages.pop(0)
+            return await receive()
+
+        await self.app(scope, replay, send)
 
 
 @asynccontextmanager
@@ -58,9 +101,22 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.add_middleware(BodyLimitMiddleware)
     # Headers de segurança por fora de tudo, inclusive nas respostas
     # de erro e no SPA.
     app.add_middleware(SecurityHeadersMiddleware)
+
+    # 500 nasce fora do middleware; cabeçalho vai na mão aqui.
+    @app.exception_handler(Exception)
+    async def unhandled_error(request: Request, exc: Exception):
+        logger.error(
+            "Erro não tratado em %s", request.url.path, exc_info=exc
+        )
+        response = JSONResponse(
+            status_code=500, content={"detail": "Erro interno do servidor."}
+        )
+        apply_security_headers(request, response)
+        return response
 
     app.include_router(auth.router)
     app.include_router(users.router)

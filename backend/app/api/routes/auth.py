@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -40,8 +41,10 @@ RATE_LIMIT_DETAIL = (
 )
 
 
-def _enforce_rate_limit(key: str) -> None:
-    wait = rate_limit.retry_after(key)
+def _enforce_rate_limit(
+    key: str, max_failures: int = rate_limit.MAX_FAILURES
+) -> None:
+    wait = rate_limit.retry_after(key, max_failures)
     if wait is not None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -76,25 +79,37 @@ def auth_config():
 
 @router.post("/login", response_model=TokenOut)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    # Busca em minúsculas dos dois lados pega conta antiga com caixa alta.
     email = payload.email.strip().lower()
-    key = f"login:{rate_limit.client_ip(request)}:{email}"
+    ip = rate_limit.client_ip(request)
+    key = f"login:{ip}:{email}"
+    ip_key = f"login-ip:{ip}"
     _enforce_rate_limit(key)
-    user = db.query(User).filter(User.email == payload.email).first()
+    _enforce_rate_limit(ip_key, rate_limit.MAX_IP_FAILURES)
+    user = (
+        db.query(User)
+        .filter(func.lower(User.email) == email)
+        .order_by(User.id)
+        .first()
+    )
     if user is None or not user.hashed_password:
         # Mesmo custo de uma verificação real, para o tempo de resposta
         # não entregar se o e-mail existe ou se a conta é só-Google.
         verify_password_dummy(payload.password)
         rate_limit.record_failure(key)
+        rate_limit.record_failure(ip_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=INVALID_LOGIN_DETAIL,
         )
     if not verify_password(payload.password, user.hashed_password):
         rate_limit.record_failure(key)
+        rate_limit.record_failure(ip_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=INVALID_LOGIN_DETAIL,
         )
+    # Sucesso não limpa o teto por IP, senão pulverizar volta a caber.
     rate_limit.reset(key)
     _check_can_enter(user)
     return _token_out(user)
@@ -128,16 +143,26 @@ def google_login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Não foi possível validar sua conta Google. Tente de novo.",
         ) from exc
-    rate_limit.reset(key)
+    # Sucesso não zera falha de token, senão o IP se limpa sozinho.
 
     google_sub = str(claims["sub"])
     email = str(claims["email"]).strip().lower()
+    if len(email) > 255:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não foi possível validar sua conta Google. Tente de novo.",
+        )
     name = (claims.get("name") or email.split("@")[0]).strip()[:120]
 
     user = db.query(User).filter(User.google_sub == google_sub).first()
     if user is None:
         # Vincula a usuário já cadastrado com o mesmo e-mail verificado.
-        user = db.query(User).filter(User.email == email).first()
+        user = (
+            db.query(User)
+            .filter(func.lower(User.email) == email)
+            .order_by(User.id)
+            .first()
+        )
         if user is not None:
             if user.google_sub and user.google_sub != google_sub:
                 raise HTTPException(
@@ -169,7 +194,12 @@ def google_login(
             db.rollback()
             user = db.query(User).filter(User.google_sub == google_sub).first()
             if user is None:
-                user = db.query(User).filter(User.email == email).first()
+                user = (
+                    db.query(User)
+                    .filter(func.lower(User.email) == email)
+                    .order_by(User.id)
+                    .first()
+                )
             if user is None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -199,16 +229,21 @@ def me(current_user: User = Depends(get_current_user)):
 @router.post("/change-password")
 def change_password(
     payload: ChangePasswordRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Troca a senha do próprio usuário (admin ou presidente)."""
+    # Token roubado não pode testar a senha atual sem limite.
+    key = f"change-password:{current_user.id}:{rate_limit.client_ip(request)}"
+    _enforce_rate_limit(key)
     if not current_user.hashed_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Sua conta entra com o Google e não tem senha para trocar.",
         )
     if not verify_password(payload.current_password, current_user.hashed_password):
+        rate_limit.record_failure(key)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A senha atual está incorreta.",
@@ -221,4 +256,5 @@ def change_password(
     current_user.hashed_password = hash_password(payload.new_password)
     db.add(current_user)
     db.commit()
+    rate_limit.reset(key)
     return {"detail": "Senha alterada com sucesso."}

@@ -3,7 +3,9 @@
 O front pede um access_token ao Google (oauth2.initTokenClient) e
 manda para cá. Não confiamos no cliente: conferimos no tokeninfo se
 o token foi emitido para o NOSSO client_id (aud) e se não expirou, e
-buscamos a identidade no userinfo com o próprio token. urllib da
+buscamos a identidade no userinfo com o próprio token. Quando o
+Google informa emissor (iss), parte autorizada (azp) ou escopos,
+eles também são conferidos. urllib da
 stdlib, sem dependência nova. Nos testes, `_get_json` (ou a função
 inteira) é substituído por mock.
 """
@@ -55,6 +57,22 @@ def verify_google_access_token(access_token: str, client_id: str) -> dict:
         exp = 0
     if exp <= int(time.time()):
         raise GoogleTokenError("Token do Google expirado.")
+    # iss/azp, quando vêm, têm de ser do Google e do nosso cliente.
+    if info.get("iss") not in (None, "accounts.google.com",
+                               "https://accounts.google.com"):
+        raise GoogleTokenError("Token emitido por outro emissor.")
+    if info.get("azp") not in (None, client_id):
+        raise GoogleTokenError("Token emitido para outra parte autorizada.")
+    # Token sem openid ou sem e-mail não serve para login.
+    scope = info.get("scope")
+    if scope:
+        scopes = str(scope).split()
+        has_email = any(
+            item == "email" or item.endswith("/userinfo.email")
+            for item in scopes
+        )
+        if "openid" not in scopes or not has_email:
+            raise GoogleTokenError("Token sem os escopos de login.")
 
     try:
         profile = _get_json(
@@ -64,6 +82,11 @@ def verify_google_access_token(access_token: str, client_id: str) -> dict:
     except Exception as exc:
         raise GoogleTokenError("Não foi possível ler o perfil do Google.") from exc
 
+    if profile.get("iss") not in (None, "accounts.google.com",
+                                  "https://accounts.google.com"):
+        raise GoogleTokenError("Perfil emitido por outro emissor.")
+    if profile.get("azp") not in (None, client_id):
+        raise GoogleTokenError("Perfil emitido para outra parte autorizada.")
     verified = profile.get("email_verified")
     if verified is not True and str(verified).lower() != "true":
         raise GoogleTokenError("E-mail do Google não verificado.")

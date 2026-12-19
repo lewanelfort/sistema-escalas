@@ -1,7 +1,8 @@
 """Rate limit simples em memória para as rotas de login.
 
-Janela deslizante de tentativas falhas por chave (IP + e-mail no login
-por senha, só IP no login Google). Sem dependência nova: a produção é
+Janela deslizante de tentativas falhas por chave (IP + e-mail e teto
+por IP no login por senha, só IP no login Google, usuário + IP na
+troca de senha). Sem dependência nova: a produção é
 uma instância única no Render, então um dicionário no processo basta.
 
 Limitação conhecida: o contador vive na memória do processo — reinício
@@ -21,6 +22,8 @@ from fastapi import Request
 from app.core.config import settings
 
 MAX_FAILURES = 10
+# Teto por IP: pulverizar entre e-mails não escapa. Maior que o por conta, IP é dividido.
+MAX_IP_FAILURES = 30
 WINDOW_SECONDS = 15 * 60
 _MAX_KEYS = 10_000
 
@@ -33,7 +36,7 @@ def _prune(bucket: deque[float], now: float) -> None:
         bucket.popleft()
 
 
-def retry_after(key: str) -> int | None:
+def retry_after(key: str, max_failures: int = MAX_FAILURES) -> int | None:
     """Segundos até liberar a chave, ou None se ela pode tentar agora."""
     now = time.monotonic()
     with _lock:
@@ -41,7 +44,10 @@ def retry_after(key: str) -> int | None:
         if not bucket:
             return None
         _prune(bucket, now)
-        if len(bucket) < MAX_FAILURES:
+        if not bucket:
+            del _failures[key]
+            return None
+        if len(bucket) < max_failures:
             return None
         return max(1, int(WINDOW_SECONDS - (now - bucket[0])) + 1)
 
@@ -50,9 +56,15 @@ def record_failure(key: str) -> None:
     now = time.monotonic()
     with _lock:
         if key not in _failures and len(_failures) >= _MAX_KEYS:
-            # Teto de memória: descarta as chaves mais antigas/inativas.
-            for old_key in list(_failures)[: _MAX_KEYS // 10]:
-                del _failures[old_key]
+            # Evicção nunca solta bucket bloqueado.
+            removidas = 0
+            for old_key in list(_failures):
+                if removidas >= _MAX_KEYS // 10:
+                    break
+                _prune(_failures[old_key], now)
+                if len(_failures[old_key]) < MAX_FAILURES:
+                    del _failures[old_key]
+                    removidas += 1
         bucket = _failures.setdefault(key, deque())
         _prune(bucket, now)
         bucket.append(now)

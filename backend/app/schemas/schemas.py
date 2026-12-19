@@ -1,18 +1,103 @@
+import re
 from datetime import date, time
 from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.phone import normalize_br_phone
+from app.core.security import MAX_PASSWORD_BYTES
 
 
 class ORMBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# Sem teto, nota gigante era guardada e voltava em toda lista.
+NOTES_MAX_CHARS = 1000
+DESCRIPTION_MAX_CHARS = 2000
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class _StripNameValidator:
+    # Strip antes do min_length: nome só com espaços vira 422.
+
+    @field_validator(
+        "name", "full_name", "title", "role_name",
+        mode="before", check_fields=False,
+    )
+    @classmethod
+    def _strip_name(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class _RejectNullValidator:
+    # Null explícito vira 422; omitido segue sendo não mexer.
+
+    @field_validator(
+        "name", "full_name", "title", "email", "password", "role",
+        "is_active", "is_coordinator", "color_hex", "service_date",
+        "start_time",
+        mode="before", check_fields=False,
+    )
+    @classmethod
+    def _reject_null(cls, value):
+        if value is None:
+            raise ValueError("Campo obrigatório não pode ser nulo.")
+        return value
+
+
+class _EmailValidator:
+    # Sem normalizar, caixa diferente virava outra conta.
+
+    @field_validator("email", mode="before", check_fields=False)
+    @classmethod
+    def _normalize_email(cls, value):
+        if not isinstance(value, str):
+            return value
+        normalized = value.strip().lower()
+        if len(normalized) > 255 or not _EMAIL_RE.match(normalized):
+            raise ValueError("E-mail inválido.")
+        return normalized
+
+
+class _NewPasswordValidator:
+
+    @field_validator(
+        "password", "new_password", mode="before", check_fields=False
+    )
+    @classmethod
+    def _check_password_size(cls, value):
+        if isinstance(value, str) and len(value.encode()) > MAX_PASSWORD_BYTES:
+            raise ValueError(
+                "A senha pode ter no máximo 72 bytes. "
+                "Letras com acento contam como mais de um byte."
+            )
+        return value
+
+
+class _OptionalTextValidator:
+
+    @field_validator(
+        "notes", "description", mode="before", check_fields=False
+    )
+    @classmethod
+    def _strip_optional_text(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+
 class LoginRequest(BaseModel):
-    email: str
-    password: str = Field(..., min_length=1)
+    email: str = Field(..., max_length=255)
+    # Sem teto de 72 aqui: conta antiga com senha longa precisa entrar.
+    password: str = Field(..., min_length=1, max_length=1024)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _normalize_login_email(cls, value):
+        # E-mail torto no login responde igual a senha errada.
+        return value.strip().lower() if isinstance(value, str) else value
 
 
 class MinistryBrief(ORMBase):
@@ -42,7 +127,7 @@ class AuthConfigOut(BaseModel):
 class GoogleLoginRequest(BaseModel):
     """Botão customizado manda o access_token do Google."""
 
-    access_token: str = Field(..., min_length=1)
+    access_token: str = Field(..., min_length=1, max_length=8192)
 
 
 class GoogleAuthOut(BaseModel):
@@ -60,8 +145,9 @@ class ApproveUserRequest(BaseModel):
     ministry_id: Optional[int] = None
 
 
-class ChangePasswordRequest(BaseModel):
-    current_password: str = Field(..., min_length=1)
+class ChangePasswordRequest(_NewPasswordValidator, BaseModel):
+    # Senha atual sem teto de 72: conta antiga troca sem travar.
+    current_password: str = Field(..., min_length=1, max_length=1024)
     new_password: str = Field(..., min_length=6)
 
 
@@ -71,8 +157,11 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
-class UserCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+class UserCreate(
+    _StripNameValidator, _EmailValidator, _NewPasswordValidator, BaseModel
+):
+    # Maior que a coluna vira 422 aqui, não 500 no Postgres.
+    name: str = Field(..., min_length=1, max_length=120)
     email: str
     password: str = Field(..., min_length=6)
     role: str = Field(..., pattern="^(ADMIN|PRESIDENT|VOLUNTEER)$")
@@ -80,9 +169,12 @@ class UserCreate(BaseModel):
     is_active: bool = True
 
 
-class UserUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
-    email: Optional[str] = None
+class UserUpdate(
+    _StripNameValidator, _RejectNullValidator, _EmailValidator,
+    _NewPasswordValidator, BaseModel,
+):
+    name: Optional[str] = Field(None, min_length=1, max_length=120)
+    email: Optional[str] = Field(None, max_length=255)
     password: Optional[str] = Field(None, min_length=6)
     role: Optional[str] = Field(None, pattern="^(ADMIN|PRESIDENT|VOLUNTEER)$")
     ministry_id: Optional[int] = None
@@ -109,18 +201,23 @@ class _LogoValidator:
         return value
 
 
-class MinistryCreate(_LogoValidator, BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
-    description: Optional[str] = None
+class MinistryCreate(
+    _LogoValidator, _StripNameValidator, _OptionalTextValidator, BaseModel
+):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = Field(None, max_length=DESCRIPTION_MAX_CHARS)
     color_hex: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: bool = True
     is_coordinator: bool = False
     logo_data_url: Optional[str] = None
 
 
-class MinistryUpdate(_LogoValidator, BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
-    description: Optional[str] = None
+class MinistryUpdate(
+    _LogoValidator, _StripNameValidator, _RejectNullValidator,
+    _OptionalTextValidator, BaseModel,
+):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    description: Optional[str] = Field(None, max_length=DESCRIPTION_MAX_CHARS)
     color_hex: Optional[str] = Field(None, pattern="^#[0-9A-Fa-f]{6}$")
     is_active: Optional[bool] = None
     is_coordinator: Optional[bool] = None
@@ -151,17 +248,22 @@ class _PhoneValidator:
         return normalize_br_phone(value)
 
 
-class VolunteerCreate(_PhoneValidator, BaseModel):
-    full_name: str = Field(..., min_length=1, max_length=255)
+class VolunteerCreate(
+    _PhoneValidator, _StripNameValidator, _OptionalTextValidator, BaseModel
+):
+    full_name: str = Field(..., min_length=1, max_length=150)
     phone: Optional[str] = Field(None, max_length=30)
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=NOTES_MAX_CHARS)
     is_active: bool = True
 
 
-class VolunteerUpdate(_PhoneValidator, BaseModel):
-    full_name: Optional[str] = Field(None, min_length=1, max_length=255)
+class VolunteerUpdate(
+    _PhoneValidator, _StripNameValidator, _RejectNullValidator,
+    _OptionalTextValidator, BaseModel,
+):
+    full_name: Optional[str] = Field(None, min_length=1, max_length=150)
     phone: Optional[str] = Field(None, max_length=30)
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=NOTES_MAX_CHARS)
     is_active: Optional[bool] = None
 
 
@@ -186,20 +288,25 @@ class MinistryVolunteerOut(ORMBase):
     volunteer: VolunteerOut
 
 
-class ServiceEventCreate(BaseModel):
-    title: str = Field(..., min_length=1, max_length=255)
+class ServiceEventCreate(
+    _StripNameValidator, _OptionalTextValidator, BaseModel
+):
+    title: str = Field(..., min_length=1, max_length=150)
     service_date: date
     start_time: time
     end_time: Optional[time] = None
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=NOTES_MAX_CHARS)
 
 
-class ServiceEventUpdate(BaseModel):
-    title: Optional[str] = Field(None, min_length=1, max_length=255)
+class ServiceEventUpdate(
+    _StripNameValidator, _RejectNullValidator, _OptionalTextValidator,
+    BaseModel,
+):
+    title: Optional[str] = Field(None, min_length=1, max_length=150)
     service_date: Optional[date] = None
     start_time: Optional[time] = None
     end_time: Optional[time] = None
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=NOTES_MAX_CHARS)
 
 
 class ServiceEventOut(ORMBase):
@@ -211,7 +318,9 @@ class ServiceEventOut(ORMBase):
     notes: Optional[str] = None
 
 
-class ServiceEventBatchCreate(BaseModel):
+class ServiceEventBatchCreate(
+    _StripNameValidator, _OptionalTextValidator, BaseModel
+):
     """Cultos recorrentes: gera os cultos de um mês de uma vez.
 
     weekdays usa a convenção do Python: 0=segunda ... 5=sábado, 6=domingo.
@@ -219,13 +328,13 @@ class ServiceEventBatchCreate(BaseModel):
     início já existente é pulado, nunca duplicado.
     """
 
-    title: str = Field(..., min_length=1, max_length=255)
+    title: str = Field(..., min_length=1, max_length=150)
     weekdays: List[int] = Field(..., min_length=1, max_length=7)
     year: int = Field(..., ge=2000, le=2100)
     month: int = Field(..., ge=1, le=12)
     start_time: time
     end_time: Optional[time] = None
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=NOTES_MAX_CHARS)
 
     @field_validator("weekdays")
     @classmethod
@@ -242,11 +351,11 @@ class ServiceEventBatchOut(BaseModel):
     skipped_count: int
 
 
-class AssignmentCreate(BaseModel):
+class AssignmentCreate(_StripNameValidator, BaseModel):
     service_id: int
     ministry_id: int
     volunteer_id: int
-    role_name: str = Field(..., min_length=1, max_length=255)
+    role_name: str = Field(..., min_length=1, max_length=100)
     points: int = Field(..., ge=1, le=3)
 
 
@@ -329,14 +438,19 @@ class ScheduleEventOut(BaseModel):
     has_assignments: bool
 
 
-class ProgramPartCreate(BaseModel):
+class ProgramPartCreate(
+    _StripNameValidator, _OptionalTextValidator, BaseModel
+):
     name: str = Field(..., min_length=1, max_length=120)
     volunteer_id: Optional[int] = None
     ministry_id: Optional[int] = None
     notes: Optional[str] = Field(None, max_length=255)
 
 
-class ProgramPartUpdate(BaseModel):
+class ProgramPartUpdate(
+    _StripNameValidator, _RejectNullValidator, _OptionalTextValidator,
+    BaseModel,
+):
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     volunteer_id: Optional[int] = None
     ministry_id: Optional[int] = None
@@ -357,7 +471,7 @@ class ProgramPartOut(BaseModel):
 
 
 class ProgramPartReorder(BaseModel):
-    ordered_ids: List[int]
+    ordered_ids: List[int] = Field(..., max_length=500)
 
 
 class ScheduleOut(BaseModel):
